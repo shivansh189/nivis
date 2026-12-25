@@ -1,0 +1,57 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "nivis"
+version = "1.0.0"
+description = "NIVIS (Night Infrared Visibility & IRC Speed): Offline Mobile Visibility-Bounded Safe Speed & CoERS Sanjaya Rural Night-Audit Platform"
+readme = "README.md"
+requires-python = ">=3.10"
+license = {text = "MIT"}
+authors = [
+  {name = "Shivansh Sahni"},
+  {name = "Vaishnavi Mishra"},
+  {name = "Namratha Gowda"},
+  {name = "Dhrrishit V. Deka"},
+]
+keywords = ["road-safety", "irc-73", "night-visibility", "pwa", "coers-sanjaya", "computer-vision", "india"]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Intended Audience :: Science/Research",
+  "License :: OSI Approved :: MIT License",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Topic :: Scientific/Engineering :: Image Processing",
+]
+dependencies = [
+  "numpy>=1.26.0",
+  "scipy>=1.11.0",
+  "pillow>=10.0.0",
+  "matplotlib>=3.8.0",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=8.0.0",
+  "python-docx>=1.2.0",
+  "python-pptx>=1.0.2",
+]
+compression = [
+  "Brotli>=1.1.0",
+]
+
+[project.scripts]
+nivis = "app:main"
+
+[project.urls]
+Homepage = "https://github.com/shivansh189/nivis"
+Repository = "https://github.com/shivansh189/nivis"
+Issues = "https://github.com/shivansh189/nivis/issues"
+
+[tool.setuptools]
+py-modules = ["app"]
+packages = ["engine", "scripts"]

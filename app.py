@@ -814,6 +814,11 @@ class NivisHandler(SimpleHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
         self.wfile.flush()
+        if self.close_connection:
+            try:
+                self.connection.shutdown(socket.SHUT_WR)
+            except OSError:
+                pass
 
     def end_headers(self):
         for hk, hv in SECURITY_HEADERS.items():
@@ -868,6 +873,11 @@ class NivisHandler(SimpleHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
         self.wfile.flush()
+        if self.close_connection:
+            try:
+                self.connection.shutdown(socket.SHUT_WR)
+            except OSError:
+                pass
 
     def do_GET(self):
         parsed = urlparse(self.path)
