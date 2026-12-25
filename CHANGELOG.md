@@ -2,6 +2,13 @@
 
 All notable releases of **NIVIS** (*Night Infrared Visibility & IRC Speed*) are documented here.
 
+## [v1.3.0] - 2026-12-26
+
+### Added
+- **Proactive Near-Miss & Smartphone IMU Roughness Friction Engine (#1):** Zero-dependency `DeviceMotionEvent` accelerometer tracker (`ImuRoughnessAndBrakeTracker`) deriving indicative World Bank IRI pavement roughness and dynamic IRC friction derating (up to 28% friction loss on severe rural potholes/gravel), paired with longitudinal harsh-brake detection (`>= 0.40g`) to auto-tag `COMPOUND_NEAR_MISS_GLARE_ROUGH_BRAKE` blackspots in CoERS *Sanjaya* GeoJSON before fatal crashes occur.
+- **Nilsson-Elvik Speed-Risk Engine & CoERS DDHI District Budget Optimizer (#2):** Exact 0/1 knapsack budget allocator (`GET /api/ddhi/optimize?budget_inr=`) combining the Nilsson-Elvik rural highway fatal power model ($n = 4.1$), Wramborg/Rosen-Sander VRU impact fatality curve, OHI severity, glare frequency, and proactive near-miss priority directly inside Tab 2 (`Map`) with `INR 3L` / `5L` / `10L` presets and honest epidemiological disclaimers.
+- **UX, Operations & Governance Polish:** Daylight/Dark field theme toggle (OLED Night HUD always remains true black), non-blocking toast stack with 7-second `Undo` (wired directly to `POST /api/sanjaya/revoke`), inline field errors replacing blocking `alert()` dialogs, runtime feature flags (`NIVIS_FF_*`), `/healthz` alias, and rate-limited zero-PII client error telemetry (`POST /api/telemetry/error`).
+
 ## [v1.2.0] - 2026-12-26
 
 ### Fixed & Hardened (Red-Team Chaos & Fuzz Pass)

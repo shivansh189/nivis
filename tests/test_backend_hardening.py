@@ -684,6 +684,31 @@ class TestBackendHardeningHTTP(unittest.TestCase):
         self.assertEqual(nm_feats[0]["properties"]["harsh_brake_g"], 0.48)
         self.assertTrue(nm_feats[0]["properties"]["proactive_near_miss"])
 
+    def test_ddhi_nilsson_elvik_budget_optimizer(self):
+        # 1. Exact Nilsson-Elvik math check (78 -> 50 km/h: ~58.9% KE drop, ~83.8% fatal drop)
+        from engine.sanjaya_audit import compute_nilsson_elvik_risk
+        risk = compute_nilsson_elvik_risk(78.0, 50.0)
+        self.assertAlmostEqual(risk["kinetic_energy_drop_pct"], 58.9, delta=0.2)
+        self.assertAlmostEqual(risk["indicative_fatal_risk_drop_pct"], 83.8, delta=0.4)
+        self.assertGreater(risk["vru_fatality_before_pct"], 95.0)
+        self.assertLess(risk["vru_fatality_after_pct"], 70.0)
+
+        # 2. HTTP /api/ddhi/optimize strictly respects budget cap and ranks candidates
+        r_3l, b_3l = self._request("GET", "/api/ddhi/optimize?budget_inr=300000")
+        r_10l, b_10l = self._request("GET", "/api/ddhi/optimize?budget_inr=1000000")
+        self.assertEqual((r_3l.status, r_10l.status), (200, 200))
+        d3, d10 = json.loads(b_3l), json.loads(b_10l)
+        self.assertLessEqual(d3["allocated_inr"], 300000)
+        self.assertGreater(d3["summary"]["selected_count"], 0)
+        self.assertGreaterEqual(d10["summary"]["selected_count"], d3["summary"]["selected_count"])
+        self.assertEqual(d3["model"]["fatal_exponent"], 4.1)
+        self.assertIn("indicative", d3["methodology_disclaimer"].lower())
+
+        # 3. Invalid budgets rejected cleanly with 400
+        r_low, _ = self._request("GET", "/api/ddhi/optimize?budget_inr=1000")
+        r_str, _ = self._request("GET", "/api/ddhi/optimize?budget_inr=abc")
+        self.assertEqual((r_low.status, r_str.status), (400, 400))
+
 
 if __name__ == "__main__":
     unittest.main()

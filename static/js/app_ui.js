@@ -2354,7 +2354,105 @@ async function initOrRefreshMap() {
   }
 
   renderCorridorTable(corridors, corridorSearchInput ? corridorSearchInput.value : "");
+  loadDdhiOptimizer();
 }
+
+let ddhiLoadSeq = 0;
+
+async function loadDdhiOptimizer(overrideBudget = null) {
+  const tbody = document.querySelector("#ddhiTable tbody");
+  const pill = document.getElementById("ddhiSummaryPill");
+  const input = document.getElementById("ddhiBudgetInput");
+  if (!tbody || !pill) return;
+
+  const rawBudget = overrideBudget !== null ? overrideBudget : Number(input ? input.value : 500000);
+  const budgetInr = Number.isFinite(rawBudget) ? Math.max(50000, Math.min(50000000, Math.round(rawBudget))) : 500000;
+  if (input) input.value = String(budgetInr);
+
+  const reqId = ++ddhiLoadSeq;
+  renderTableSkeleton(tbody, 6, 3);
+  pill.textContent = "Optimizing...";
+
+  const res = await dedupedGetJson(`/api/ddhi/optimize?budget_inr=${budgetInr}`, { timeoutMs: 8000, maxRetries: 2 });
+  if (reqId !== ddhiLoadSeq) return;
+  if (!res.ok || !res.data || !Array.isArray(res.data.selected_corridors)) {
+    pill.textContent = res.status ? `Optimizer unavailable (HTTP ${res.status})` : "Optimizer offline";
+    renderTableEmptyState(
+      tbody,
+      6,
+      res.status ? `DDHI optimizer unavailable (HTTP ${res.status}).` : "Offline: DDHI budget optimizer requires local API.",
+      "Retry",
+      () => loadDdhiOptimizer(budgetInr),
+    );
+    return;
+  }
+
+  const d = res.data;
+  const allocL = (d.allocated_inr / 100000).toFixed(2);
+  const budL = (d.budget_inr / 100000).toFixed(2);
+  pill.textContent = `${d.summary.selected_count}/${d.summary.total_candidates} funded · INR ${allocL}L / ${budL}L · avg -${d.summary.avg_fatal_risk_drop_pct}% fatal risk`;
+
+  const disc = document.getElementById("ddhiDisclaimer");
+  if (disc && d.methodology_disclaimer) disc.textContent = d.methodology_disclaimer;
+
+  const combined = [
+    ...d.selected_corridors.map((c) => ({ ...c, _funded: true })),
+    ...(Array.isArray(d.deferred_corridors) ? d.deferred_corridors.map((c) => ({ ...c, _funded: false })) : []),
+  ];
+
+  if (combined.length === 0) {
+    renderTableEmptyState(tbody, 6, "No corridors available for budget optimization.");
+    return;
+  }
+
+  const rows = combined.map((c) => {
+    const tr = makeEl("tr");
+    const tdStatus = makeEl("td");
+    tdStatus.appendChild(makeEl("span", c._funded ? "FUND NOW" : "DEFERRED", c._funded ? "pill safe" : "pill muted"));
+    if (c.proactive_near_miss) {
+      tdStatus.appendChild(makeEl("br"));
+      tdStatus.appendChild(makeEl("span", "NEAR-MISS", "pill danger"));
+    }
+
+    const tdName = makeEl("td");
+    tdName.appendChild(makeEl("strong", c.name));
+    tdName.appendChild(makeEl("br"));
+    const sub = makeEl("span", `${c.district} · ${c.recommended_fix}`);
+    sub.style.cssText = "color:var(--ink-muted);font-size:11px;";
+    tdName.appendChild(sub);
+
+    const tdSpd = makeEl("td", `${c.v_driven_kmh !== null ? c.v_driven_kmh : "--"} -> ${c.v_safe_target_kmh} km/h`);
+
+    const tdRisk = makeEl("td");
+    tdRisk.appendChild(makeEl("strong", `-${c.indicative_fatal_risk_drop_pct}% fatal`));
+    tdRisk.appendChild(document.createTextNode(` (-${c.kinetic_energy_drop_pct}% KE)`));
+
+    const tdVru = makeEl(
+      "td",
+      c.vru_fatality_before_pct !== null && c.vru_fatality_after_pct !== null
+        ? `${c.vru_fatality_before_pct}% -> ${c.vru_fatality_after_pct}%`
+        : "N/A",
+    );
+
+    const tdCost = makeEl("td");
+    tdCost.appendChild(makeEl("strong", formatCostInr(c.est_fix_cost_inr)));
+
+    tr.append(tdStatus, tdName, tdSpd, tdRisk, tdVru, tdCost);
+    return tr;
+  });
+  tbody.replaceChildren(...rows);
+}
+
+const btnOptimizeDdhi = document.getElementById("btnOptimizeDdhi");
+if (btnOptimizeDdhi) {
+  btnOptimizeDdhi.addEventListener("click", () => loadDdhiOptimizer());
+}
+document.querySelectorAll(".ddhi-preset").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const bVal = Number(btn.dataset.budget);
+    if (Number.isFinite(bVal)) loadDdhiOptimizer(bVal);
+  });
+});
 
 let benchLoadSeq = 0;
 

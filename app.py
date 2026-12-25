@@ -53,6 +53,7 @@ from engine.sanjaya_audit import (
     is_exact_fallback_coords,
     is_qualifying_live_gps_observation,
     ODISHA_NIGHT_CORRIDORS,
+    optimize_ddhi_budget,
     PUBLIC_COORD_DECIMALS,
     SPATIAL_DEDUP_RADIUS_M,
     TEMPORAL_DEDUP_WINDOW_S,
@@ -1046,6 +1047,24 @@ class NivisHandler(SimpleHTTPRequestHandler):
                 },
                 cache_control="no-store",
             )
+
+        if path == "/api/ddhi/optimize":
+            qs = parse_qs(parsed.query, keep_blank_values=True)
+            budget_inr = 500000
+            if "budget_inr" in qs:
+                raw_b = qs["budget_inr"][0].strip()
+                if not raw_b.isascii() or not raw_b.isdigit():
+                    return self._send_json({"error": "budget_inr must be a positive integer in INR"}, status=400)
+                budget_inr = int(raw_b)
+                if budget_inr < 50000 or budget_inr > 50000000:
+                    return self._send_json(
+                        {"error": "budget_inr must be between 50000 and 50000000 INR"},
+                        status=400,
+                    )
+            with STATE_LOCK:
+                snapshot = list(LIVE_LOGGED_EVENTS)
+            result = optimize_ddhi_budget(ODISHA_NIGHT_CORRIDORS + snapshot, budget_inr=budget_inr)
+            return self._send_json(result, cache_control="no-store")
 
         if path == "/assets/benchmark_charts.png":
             chart_path = os.path.join(ROOT_DIR, "results", "benchmark_charts.png")

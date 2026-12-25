@@ -11,6 +11,9 @@ from __future__ import annotations
 import json
 import math
 from datetime import datetime, timezone
+from typing import Optional
+
+from engine.speed_physics import compute_safe_speed_kmh
 
 SEEDED_DATA_SOURCE = "SEEDED_ILLUSTRATIVE_DEMO (not field-measured)"
 ALLOWED_INPUT_MODES = ("sim", "video", "camera")
@@ -372,3 +375,195 @@ def export_sanjaya_geojson(filepath: str, extra_events: list[dict] | None = None
     with open(filepath, "w", encoding="utf-8") as f:
         json.dump(payload, f, indent=2)
     return filepath
+
+
+# ---------------------------------------------------------------------------
+# Nilsson-Elvik Speed-Risk Model & CoERS DDHI District Budget Optimizer
+# ---------------------------------------------------------------------------
+
+NILSSON_FATAL_EXPONENT_RURAL = 4.1   # Elvik (2009/2013) rural highway fatal crash power exponent
+NILSSON_SERIOUS_EXPONENT_RURAL = 2.6 # Elvik (2009/2013) serious injury crash power exponent
+DDHI_METHODOLOGY_DISCLAIMER = (
+    "Indicative epidemiological speed-risk reduction (Nilsson-Elvik rural power model n=4.1; "
+    "Wramborg/Rosen-Sander VRU survival curve) assuming driver speed compliance; seeded Odisha "
+    "corridors are illustrative planning figures until field-validated via CoERS Sanjaya."
+)
+
+
+def vru_fatality_prob_pct(speed_kmh: float) -> float:
+    """Wramborg (2005) / Rosen & Sander (2009) pedestrian/VRU impact fatality probability (%)."""
+    v = max(0.0, min(160.0, float(speed_kmh)))
+    prob = 100.0 / (1.0 + math.exp(-0.12 * (v - 45.0)))
+    return round(prob, 1)
+
+
+def compute_nilsson_elvik_risk(v_driven_kmh: Optional[float], v_target_kmh: Optional[float]) -> dict:
+    """
+    Computes indicative kinetic impact energy drop, Nilsson-Elvik fatal/serious risk
+    reductions, and Wramborg VRU fatality probability shift for speed reduction v_driven -> v_target.
+    """
+    if (
+        v_driven_kmh is None
+        or v_target_kmh is None
+        or not math.isfinite(v_driven_kmh)
+        or not math.isfinite(v_target_kmh)
+        or v_driven_kmh <= 0.0
+    ):
+        return {
+            "kinetic_energy_drop_pct": 0.0,
+            "indicative_fatal_risk_drop_pct": 0.0,
+            "indicative_serious_risk_drop_pct": 0.0,
+            "vru_fatality_before_pct": None,
+            "vru_fatality_after_pct": None,
+        }
+    v1 = float(v_driven_kmh)
+    v2 = max(15.0, min(v1, float(v_target_kmh)))
+    ratio = v2 / v1
+    ke_drop = round(max(0.0, (1.0 - ratio ** 2) * 100.0), 1)
+    fatal_drop = round(max(0.0, (1.0 - ratio ** NILSSON_FATAL_EXPONENT_RURAL) * 100.0), 1)
+    serious_drop = round(max(0.0, (1.0 - ratio ** NILSSON_SERIOUS_EXPONENT_RURAL) * 100.0), 1)
+    return {
+        "kinetic_energy_drop_pct": ke_drop,
+        "indicative_fatal_risk_drop_pct": fatal_drop,
+        "indicative_serious_risk_drop_pct": serious_drop,
+        "vru_fatality_before_pct": vru_fatality_prob_pct(v1),
+        "vru_fatality_after_pct": vru_fatality_prob_pct(v2),
+    }
+
+
+def optimize_ddhi_budget(corridors: list[dict], budget_inr: int = 500000) -> dict:
+    """
+    Automated CoERS DDHI / DRSC District Budget Optimizer.
+
+    Ranks rural corridors by indicative Nilsson-Elvik fatality-risk reduction weighted by
+    OHI severity, night glare frequency, and proactive near-miss status, then solves an
+    exact 0/1 knapsack (or greedy cost-effectiveness for >24 items) within `budget_inr`.
+    """
+    budget = max(0, int(budget_inr))
+    scored: list[dict] = []
+
+    for pt in corridors:
+        cost = pt.get("est_fix_cost_inr")
+        if not isinstance(cost, (int, float)) or isinstance(cost, bool) or not math.isfinite(cost) or cost <= 0:
+            continue
+        cost_int = int(round(cost))
+        v_driven = pt.get("avg_night_speed_kmh")
+        d_vis = pt.get("measured_d_vis_m")
+        ohi = pt.get("peak_ohi")
+        rough = pt.get("pavement_roughness_index") or 0.0
+        glare_n = pt.get("glare_events_per_night") or 1
+        proactive_nm = bool(pt.get("proactive_near_miss", False))
+
+        if isinstance(d_vis, (int, float)) and math.isfinite(d_vis) and d_vis > 0:
+            v_safe, _, _, _ = compute_safe_speed_kmh(
+                visible_distance_m=float(d_vis),
+                vehicle_class="car",
+                weather="dry",
+                posted_speed_limit_kmh=80.0,
+                road_roughness_index=float(rough),
+            )
+        else:
+            v_safe = 50.0
+
+        risk = compute_nilsson_elvik_risk(
+            float(v_driven) if isinstance(v_driven, (int, float)) and math.isfinite(v_driven) else None,
+            v_safe,
+        )
+        ohi_val = float(ohi) if isinstance(ohi, (int, float)) and math.isfinite(ohi) and ohi > 0 else 1.2
+        glare_weight = max(1.0, math.log1p(max(1.0, float(glare_n))))
+        nm_bonus = 1.35 if proactive_nm else 1.0
+        fatal_frac = max(0.05, risk["indicative_fatal_risk_drop_pct"] / 100.0)
+        priority_score = round(ohi_val * fatal_frac * glare_weight * nm_bonus, 3)
+        impact_per_lakh = round(priority_score / (cost_int / 100000.0), 3)
+
+        scored.append(
+            {
+                "id": pt.get("id", "UNKNOWN"),
+                "name": pt.get("name", "Unnamed corridor"),
+                "district": pt.get("district", "Odisha"),
+                "road_type": pt.get("road_type", "Rural Highway"),
+                "is_seeded": bool(pt.get("is_seeded", False)),
+                "proactive_near_miss": proactive_nm,
+                "near_miss_type": pt.get("near_miss_type"),
+                "est_fix_cost_inr": cost_int,
+                "peak_ohi": round(ohi_val, 2),
+                "v_driven_kmh": round(float(v_driven), 1) if isinstance(v_driven, (int, float)) and math.isfinite(v_driven) else None,
+                "v_safe_target_kmh": v_safe,
+                "kinetic_energy_drop_pct": risk["kinetic_energy_drop_pct"],
+                "indicative_fatal_risk_drop_pct": risk["indicative_fatal_risk_drop_pct"],
+                "indicative_serious_risk_drop_pct": risk["indicative_serious_risk_drop_pct"],
+                "vru_fatality_before_pct": risk["vru_fatality_before_pct"],
+                "vru_fatality_after_pct": risk["vru_fatality_after_pct"],
+                "priority_score": priority_score,
+                "impact_per_lakh": impact_per_lakh,
+                "recommended_fix": pt.get("recommended_fix", "Low-cost night visibility fix"),
+            }
+        )
+
+    # Exact 0/1 knapsack in units of INR 5,000 when <= 24 candidates, else greedy by impact_per_lakh
+    selected_idx: set[int] = set()
+    if len(scored) <= 24 and budget > 0:
+        unit = 5000
+        cap = budget // unit
+        n = len(scored)
+        if cap <= 10000:
+            dp = [0.0] * (cap + 1)
+            keep = [[False] * (cap + 1) for _ in range(n)]
+            for i, item in enumerate(scored):
+                w = max(1, (item["est_fix_cost_inr"] + unit - 1) // unit)
+                val = item["priority_score"]
+                if w > cap:
+                    continue
+                for c in range(cap, w - 1, -1):
+                    cand = dp[c - w] + val
+                    if cand > dp[c] + 1e-9:
+                        dp[c] = cand
+                        keep[i][c] = True
+            rem_c = cap
+            for i in range(n - 1, -1, -1):
+                if keep[i][rem_c]:
+                    selected_idx.add(i)
+                    rem_c -= max(1, (scored[i]["est_fix_cost_inr"] + unit - 1) // unit)
+        else:
+            order = sorted(range(n), key=lambda i: scored[i]["impact_per_lakh"], reverse=True)
+            spent = 0
+            for i in order:
+                if spent + scored[i]["est_fix_cost_inr"] <= budget:
+                    selected_idx.add(i)
+                    spent += scored[i]["est_fix_cost_inr"]
+    else:
+        order = sorted(range(len(scored)), key=lambda i: scored[i]["impact_per_lakh"], reverse=True)
+        spent = 0
+        for i in order:
+            if spent + scored[i]["est_fix_cost_inr"] <= budget:
+                selected_idx.add(i)
+                spent += scored[i]["est_fix_cost_inr"]
+
+    selected = sorted([scored[i] for i in selected_idx], key=lambda x: x["impact_per_lakh"], reverse=True)
+    deferred = sorted([scored[i] for i in range(len(scored)) if i not in selected_idx], key=lambda x: x["impact_per_lakh"], reverse=True)
+    allocated = sum(x["est_fix_cost_inr"] for x in selected)
+    avg_fatal = round(sum(x["indicative_fatal_risk_drop_pct"] for x in selected) / len(selected), 1) if selected else 0.0
+    avg_ke = round(sum(x["kinetic_energy_drop_pct"] for x in selected) / len(selected), 1) if selected else 0.0
+
+    return {
+        "budget_inr": budget,
+        "allocated_inr": allocated,
+        "remaining_inr": max(0, budget - allocated),
+        "utilization_pct": round((allocated / budget) * 100.0, 1) if budget > 0 else 0.0,
+        "selected_corridors": selected,
+        "deferred_corridors": deferred,
+        "summary": {
+            "selected_count": len(selected),
+            "deferred_count": len(deferred),
+            "total_candidates": len(scored),
+            "total_priority_score": round(sum(x["priority_score"] for x in selected), 3),
+            "avg_fatal_risk_drop_pct": avg_fatal,
+            "avg_kinetic_energy_drop_pct": avg_ke,
+        },
+        "model": {
+            "name": "Nilsson-Elvik Rural Power Model + Wramborg/Rosen-Sander VRU Survival",
+            "fatal_exponent": NILSSON_FATAL_EXPONENT_RURAL,
+            "serious_exponent": NILSSON_SERIOUS_EXPONENT_RURAL,
+        },
+        "methodology_disclaimer": DDHI_METHODOLOGY_DISCLAIMER,
+    }

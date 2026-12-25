@@ -291,6 +291,42 @@
           </table>
         </div>
       </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <span>CoERS DDHI District Budget Optimizer (Nilsson-Elvik Power Model)</span>
+          <span id="ddhiSummaryPill" class="pill safe">Ready</span>
+        </div>
+        <p class="panel-note">
+          Ranks Odisha corridors using the <strong>Nilsson-Elvik rural speed-fatality power law (n=4.1)</strong>, Wramborg VRU survival curve, OHI severity, and proactive near-miss status to pick the highest-impact fixes within a District Road Safety Committee (DRSC) budget.
+        </p>
+        <div class="panel-actions" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0;">
+          <label for="ddhiBudgetInput" style="font-size:12px;color:var(--ink-muted);">District Budget (INR):</label>
+          <input id="ddhiBudgetInput" class="corridor-search" type="number" min="50000" max="50000000" step="50000" value="500000" style="min-width:130px;width:140px;" />
+          <button type="button" class="btn ddhi-preset" data-budget="300000">INR 3L</button>
+          <button type="button" class="btn ddhi-preset" data-budget="500000">INR 5L</button>
+          <button type="button" class="btn ddhi-preset" data-budget="1000000">INR 10L</button>
+          <button id="btnOptimizeDdhi" type="button" class="btn primary">Optimize Budget</button>
+        </div>
+        <div class="table-wrap">
+          <table id="ddhiTable">
+            <thead>
+              <tr>
+                <th>Status</th>
+                <th>Corridor &amp; District</th>
+                <th>Speed -&gt; Safe</th>
+                <th>Kinetic / Fatal Drop (n=4.1)</th>
+                <th>VRU Fatality Shift</th>
+                <th>Fix Cost</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <p id="ddhiDisclaimer" class="panel-note" style="margin-top:8px;font-size:11.5px;">
+          Indicative epidemiological speed-risk reduction assuming compliance; seeded Odisha corridors are illustrative until field-validated via CoERS Sanjaya.
+        </p>
+      </div>
     </section>
 
     <!-- TAB 3: REAL INDIAN ROAD VERIFICATION & SYNTHETIC PHYSICS STRESS-TEST -->

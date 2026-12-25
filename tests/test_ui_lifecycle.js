@@ -14,7 +14,7 @@ const appUiSrcRaw = readRepoFile("static/js/app_ui.js");
 const swSrc = readRepoFile("static/sw.js");
 const cssSrc = readRepoFile("static/css/styles.css");
 
-const EXPECTED_SW_CACHE = "nivis-v9-bulletproof";
+const EXPECTED_SW_CACHE = "nivis-v10-ddhi";
 
 // 0. Unsafe DOM sink scan
 for (const [name, src] of [
