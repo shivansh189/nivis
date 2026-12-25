@@ -113,6 +113,9 @@ let isProcessingFrame = false;
 let loopTimerId = null;
 let loopRafId = null;
 let lastTickMs = null;
+let lastPhysicsTickMs = null;
+let sessionGen = 0;
+let liveTabPaused = false;
 let currentTargetFps = 15;
 let lastProcessedVideoTime = -1;
 let lastProcessedVideoKey = "";
@@ -129,6 +132,7 @@ const TEMPORAL_RESET_GAP_S = 0.35;
 const MIN_TICK_DT_S = 0.016;
 const MAX_TICK_DT_S = 0.5;
 let nightHudOpen = false;
+let nightHudSessionSeq = 0;
 let wakeLockSentinel = null;
 let wakeLockReqSeq = 0;
 let gpsState = {
@@ -257,9 +261,18 @@ const SCENARIO_META = {
   daytime_rural_village: { weather: "dry", lamp: "none", regime: "daytime", defaultSpeed: 75, postedLimit: 40 },
 };
 
+function invalidateSessionMetrics() {
+  sessionGen++;
+  latestMetrics = null;
+  lastVisionOut = null;
+  pendingLogPayload = null;
+}
+
 // Navigation Tabs
 document.querySelectorAll("nav.tabs button").forEach((btn) => {
   btn.addEventListener("click", () => {
+    const livePanel = document.getElementById("tab-live");
+    const wasLiveActive = Boolean(livePanel && livePanel.classList.contains("active"));
     document.querySelectorAll("nav.tabs button").forEach((b) => b.classList.remove("active"));
     document.querySelectorAll(".tab-panel").forEach((p) => p.classList.remove("active"));
     btn.classList.add("active");
@@ -269,7 +282,17 @@ document.querySelectorAll("nav.tabs button").forEach((btn) => {
     } else if (btn.dataset.tab === "tab-bench") {
       loadBenchmarks();
     } else if (btn.dataset.tab === "tab-live") {
-      lastTickMs = null;
+      if ((!wasLiveActive && !nightHudOpen) || liveTabPaused) {
+        liveTabPaused = false;
+        lastTickMs = null;
+        lastPhysicsTickMs = null;
+        lastVideoArrivalMs = null;
+        processor.resetTemporalStack();
+        hysteresis.reset();
+        if (inputMode === "camera" || inputMode === "video") {
+          invalidateSessionMetrics();
+        }
+      }
       forcePhysicsRefresh = true;
       scheduleNextTick(0);
     }
@@ -306,7 +329,8 @@ scenarioSelect.addEventListener("change", () => {
   }
   simDistanceM = 80.0;
   lastTickMs = null;
-  lastVisionOut = null;
+  lastPhysicsTickMs = null;
+  invalidateSessionMetrics();
   forceReprocessFrame = true;
   processor.reset();
   hysteresis.reset();
@@ -315,7 +339,10 @@ scenarioSelect.addEventListener("change", () => {
 
 tierSelect.addEventListener("change", () => {
   processor.reset();
+  hysteresis.reset();
   lastTickMs = null;
+  lastPhysicsTickMs = null;
+  invalidateSessionMetrics();
   forceReprocessFrame = true;
   const isNir = tierSelect.value === "tier2_nir_850nm";
   document.getElementById("viramTitle").textContent = isNir
@@ -342,6 +369,10 @@ btnOcclude.addEventListener("click", () => {
   simulateOccluded = !simulateOccluded;
   forceReprocessFrame = true;
   lastTickMs = null;
+  lastPhysicsTickMs = null;
+  invalidateSessionMetrics();
+  processor.resetTemporalStack();
+  hysteresis.reset();
   btnOcclude.classList.toggle("active-toggle", simulateOccluded);
   btnOcclude.textContent = simulateOccluded ? "Occluded Lens: ON" : "Test Occluded Lens";
   if (!document.hidden) scheduleNextTick(0);
@@ -394,6 +425,7 @@ async function requestWakeLockIfEligible() {
 }
 
 async function openNightHud() {
+  const reqId = ++nightHudSessionSeq;
   nightHudOpen = true;
   cockpit.classList.add("open");
   if (typeof cockpit.requestFullscreen === "function" && !isCockpitFullscreen()) {
@@ -403,12 +435,23 @@ async function openNightHud() {
       // Fullscreen denied or unsupported — HUD still opens without Wake Lock
     }
   }
-  if (nightHudOpen && isCockpitFullscreen() && !document.hidden) {
+  if (reqId !== nightHudSessionSeq || !nightHudOpen) {
+    if (!nightHudOpen && isCockpitFullscreen() && typeof document.exitFullscreen === "function") {
+      try {
+        await document.exitFullscreen();
+      } catch {
+        // Ignore exit errors
+      }
+    }
+    return;
+  }
+  if (isCockpitFullscreen() && !document.hidden) {
     await requestWakeLockIfEligible();
   }
 }
 
 async function closeNightHud() {
+  nightHudSessionSeq++;
   nightHudOpen = false;
   cockpit.classList.remove("open");
   await releaseWakeLock();
@@ -447,7 +490,8 @@ document.getElementById("btnSim").addEventListener("click", () => {
   inputMode = "sim";
   simDistanceM = 80.0;
   lastTickMs = null;
-  lastVisionOut = null;
+  lastPhysicsTickMs = null;
+  invalidateSessionMetrics();
   forceReprocessFrame = true;
   processor.reset();
   hysteresis.reset();
@@ -482,8 +526,9 @@ async function startCamera(deviceId = null) {
     lastProcessedVideoKey = "";
     lastProcessedVideoSeq = -1;
     lastVideoArrivalMs = null;
-    lastVisionOut = null;
+    invalidateSessionMetrics();
     lastTickMs = null;
+    lastPhysicsTickMs = null;
     forceReprocessFrame = true;
     startVideoFrameTracking();
     processor.reset();
@@ -551,15 +596,19 @@ document.getElementById("videoUpload").addEventListener("change", async (e) => {
   const file = e.target.files?.[0];
   if (!file) return;
   stopMedia();
+  const reqId = cameraStartSeq;
   const nextUrl = URL.createObjectURL(file);
   activeVideoObjectUrl = nextUrl;
   hiddenVideo.src = nextUrl;
   try {
     await hiddenVideo.play();
   } catch {
-    if (activeVideoObjectUrl === nextUrl) {
+    if (reqId === cameraStartSeq && activeVideoObjectUrl === nextUrl) {
       stopMedia();
     }
+    return;
+  }
+  if (reqId !== cameraStartSeq || activeVideoObjectUrl !== nextUrl) {
     return;
   }
   inputMode = "video";
@@ -567,8 +616,9 @@ document.getElementById("videoUpload").addEventListener("change", async (e) => {
   lastProcessedVideoKey = nextUrl;
   lastProcessedVideoSeq = -1;
   lastVideoArrivalMs = null;
-  lastVisionOut = null;
+  invalidateSessionMetrics();
   lastTickMs = null;
+  lastPhysicsTickMs = null;
   forceReprocessFrame = true;
   startVideoFrameTracking();
   processor.reset();
@@ -592,7 +642,7 @@ function startVideoFrameTracking() {
   if (document.hidden || (inputMode !== "camera" && inputMode !== "video")) return;
   const myToken = videoFrameToken;
   videoFrameSeq = 0;
-  lastProcessedVideoSeq = -1;
+  lastProcessedVideoSeq = 0;
   if (typeof hiddenVideo.requestVideoFrameCallback === "function") {
     const onVideoFrame = () => {
       videoFrameCbHandle = null;
@@ -628,8 +678,9 @@ function stopMedia() {
   lastProcessedVideoKey = "";
   lastProcessedVideoSeq = -1;
   lastVideoArrivalMs = null;
-  lastVisionOut = null;
+  invalidateSessionMetrics();
   lastTickMs = null;
+  lastPhysicsTickMs = null;
   forceReprocessFrame = false;
   forcePhysicsRefresh = false;
   if (geoWatchId !== null && "geolocation" in navigator) {
@@ -733,11 +784,12 @@ document.getElementById("btnLogSanjaya").addEventListener("click", async () => {
   if (!payload) {
     if (
       !latestMetrics ||
+      latestMetrics.gen !== sessionGen ||
       latestMetrics.physics.riskLevel === "UNASSESSABLE" ||
       !Number.isFinite(latestMetrics.physics.dVis) ||
       !Number.isFinite(latestMetrics.physics.ohi)
     ) {
-      setLogBtnStatus("Cannot log: UNASSESSABLE");
+      setLogBtnStatus("Cannot log: stale or UNASSESSABLE");
       return;
     }
 
@@ -882,7 +934,7 @@ function drawEnhancedToCanvas(ctx, luma, isNir) {
 }
 
 // Adaptive processing cadence (bounded 2..15 FPS; never implies higher confidence)
-function computeTargetFps({ speedKmh, occluded, metrics }) {
+function computeTargetFps({ speedKmh, occluded, metrics, persistPending = false }) {
   if (occluded || !metrics) return 15;
   const { out, physics } = metrics;
   if (
@@ -893,6 +945,7 @@ function computeTargetFps({ speedKmh, occluded, metrics }) {
     out.unassessable ||
     out.glareIndex > 0.18 ||
     out.viram?.detected ||
+    persistPending ||
     (Number.isFinite(physics.ohi) && physics.ohi > 0.95)
   ) {
     return 15;
@@ -1032,17 +1085,33 @@ function tick() {
   // Pause frame processing while non-Live tabs are active (unless Night HUD is open)
   const livePanel = document.getElementById("tab-live");
   if (livePanel && !livePanel.classList.contains("active") && !nightHudOpen) {
+    liveTabPaused = true;
     lastTickMs = null;
+    lastPhysicsTickMs = null;
     scheduleNextTick(500);
     return;
+  }
+  if (liveTabPaused) {
+    liveTabPaused = false;
+    lastTickMs = null;
+    lastPhysicsTickMs = null;
+    lastVideoArrivalMs = null;
+    processor.resetTemporalStack();
+    hysteresis.reset();
+    if (inputMode === "camera" || inputMode === "video") {
+      invalidateSessionMetrics();
+    }
   }
 
   isProcessingFrame = true;
   try {
+    const tickGen = sessionGen;
     const nowMs = performance.now();
     const rawDtS = lastTickMs !== null ? (nowMs - lastTickMs) / 1000.0 : 1.0 / Math.max(2, currentTargetFps);
     const dtS = Math.max(MIN_TICK_DT_S, Math.min(MAX_TICK_DT_S, rawDtS));
     const effectiveFps = 1.0 / dtS;
+    const rawPhysicsDtS = lastPhysicsTickMs !== null ? (nowMs - lastPhysicsTickMs) / 1000.0 : 1.0 / Math.max(2, currentTargetFps);
+    const physicsDtS = Math.max(MIN_TICK_DT_S, Math.min(MAX_TICK_DT_S, rawPhysicsDtS));
 
     // Avoid combining widely separated frames into the 3-frame temporal stack
     const expectedIntervalS = 1.0 / Math.max(2, currentTargetFps);
@@ -1102,15 +1171,18 @@ function tick() {
         lastProcessedVideoSeq = videoFrameSeq;
         if (hasNewFrame) lastVideoArrivalMs = nowMs;
         shouldRunVision = true;
-      } else if (inputMode === "camera") {
-        // Never silently retain stale SAFE/ASSESSABLE status when live camera stalls
+      } else if (inputMode === "camera" || inputMode === "video") {
+        // Never silently retain stale SAFE/ASSESSABLE status when live camera or uploaded video stalls/pauses
         const expectedIntervalMs = Math.round(1000 / Math.max(2, currentTargetFps));
         const staleVideoMs = Math.max(750, Math.min(STALE_VIDEO_MS, expectedIntervalMs * 3));
         const videoAgeMs = lastVideoArrivalMs !== null ? nowMs - lastVideoArrivalMs : staleVideoMs;
+        const srcLabel = inputMode === "camera" ? "Camera" : "Uploaded video";
         if (!ready) {
-          videoUnassessableReason = "Camera video stream unavailable";
+          videoUnassessableReason = inputMode === "camera" ? "Camera video stream unavailable" : "Uploaded video unavailable";
+        } else if (inputMode === "video" && hiddenVideo.paused) {
+          videoUnassessableReason = "Uploaded video paused (stale frame)";
         } else if (videoAgeMs >= staleVideoMs) {
-          videoUnassessableReason = `Camera frame stale (${(videoAgeMs / 1000).toFixed(1)}s >= ${(staleVideoMs / 1000).toFixed(1)}s)`;
+          videoUnassessableReason = `${srcLabel} frame stale (${(videoAgeMs / 1000).toFixed(1)}s >= ${(staleVideoMs / 1000).toFixed(1)}s)`;
         }
       }
     }
@@ -1223,17 +1295,25 @@ function tick() {
       gpsAccuracyM: gpsState.accuracyM,
     });
 
+    lastPhysicsTickMs = nowMs;
     const hystState = hysteresis.update({
       ohi: physics.ohi,
       riskLevel: physics.riskLevel,
-      dtS,
+      dtS: physicsDtS,
       nowMs: Date.now(),
       urgentHazard: Boolean(out.viram.detected && out.viram.distanceM <= 42 && physics.riskLevel !== "UNASSESSABLE"),
     });
     if (hystState.triggerCue) playOfflineCue(hystState.triggerCue);
 
-    latestMetrics = { out, physics };
-    currentTargetFps = computeTargetFps({ speedKmh: activeSpeedKmh, occluded: simulateOccluded, metrics: latestMetrics });
+    if (tickGen === sessionGen) {
+      latestMetrics = { out, physics, gen: tickGen };
+    }
+    currentTargetFps = computeTargetFps({
+      speedKmh: activeSpeedKmh,
+      occluded: simulateOccluded,
+      metrics: latestMetrics,
+      persistPending: processor.persistCount > 0,
+    });
 
     if (out.viram.detected && physics.riskLevel !== "UNASSESSABLE") {
       document.getElementById("viramStatus").textContent = `LOCKED ~${out.viram.distanceM}m`;
@@ -1275,8 +1355,12 @@ document.addEventListener("visibilitychange", () => {
     releaseWakeLock();
   } else {
     lastTickMs = null;
+    lastPhysicsTickMs = null;
     lastVideoArrivalMs = null;
+    processor.resetTemporalStack();
+    hysteresis.reset();
     if (inputMode === "camera" || inputMode === "video") {
+      invalidateSessionMetrics();
       startVideoFrameTracking();
     }
     if (nightHudOpen && isCockpitFullscreen()) {

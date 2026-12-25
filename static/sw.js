@@ -1,5 +1,5 @@
 const CACHE_PREFIX = "viram-";
-const CACHE_NAME = "viram-v5-perf-lifecycle";
+const CACHE_NAME = "viram-v6-sourcery-fixes";
 const ASSETS = [
   "/",
   "/index.html",
