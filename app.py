@@ -937,7 +937,7 @@ class NivisHandler(SimpleHTTPRequestHandler):
                 else:
                     with open(report_path, "r", encoding="utf-8") as f:
                         data = json.load(f)
-            return self._send_json(data, cache_control="public, max-age=60", use_etag=True)
+            return self._send_json(data, cache_control="no-cache", use_etag=True)
 
         if path == "/api/benchmark/real":
             real_path = os.path.join(ROOT_DIR, "results", "real_indian_benchmark.json")
@@ -945,7 +945,7 @@ class NivisHandler(SimpleHTTPRequestHandler):
                 return self._send_json({"error": "Real Indian benchmark report not found"}, status=404)
             with open(real_path, "r", encoding="utf-8") as f:
                 data = json.load(f)
-            return self._send_json(data, cache_control="public, max-age=300", use_etag=True)
+            return self._send_json(data, cache_control="no-cache", use_etag=True)
 
         if path == "/api/sanjaya/geojson":
             with STATE_LOCK:
@@ -1259,14 +1259,18 @@ class NivisHandler(SimpleHTTPRequestHandler):
             if dup_resp is not None:
                 return self._send_json(dup_resp)
 
-            raw_lat = _parse_optional_float(data.get("lat"))
-            raw_lon = _parse_optional_float(data.get("lon"))
-            has_valid_coords = (
-                raw_lat is not None
-                and raw_lon is not None
-                and -90.0 <= raw_lat <= 90.0
-                and -180.0 <= raw_lon <= 180.0
-            )
+            raw_lat_in = data.get("lat")
+            raw_lon_in = data.get("lon")
+            raw_lat = _parse_optional_float(raw_lat_in)
+            raw_lon = _parse_optional_float(raw_lon_in)
+            if (raw_lat_in is not None and (raw_lat is None or not (-90.0 <= raw_lat <= 90.0))) or (
+                raw_lon_in is not None and (raw_lon is None or not (-180.0 <= raw_lon <= 180.0))
+            ):
+                return self._send_json(
+                    {"error": "Invalid lat/lon coordinates (lat must be in [-90, 90], lon in [-180, 180])"},
+                    status=400,
+                )
+            has_valid_coords = raw_lat is not None and raw_lon is not None
             raw_mode = data.get("input_mode")
             raw_coord_src = data.get("coordinate_source")
             raw_gps_consent = data.get("gps_consent")
@@ -1279,11 +1283,21 @@ class NivisHandler(SimpleHTTPRequestHandler):
                     status=400,
                 )
 
-            speed_val = _parse_optional_float(data.get("speed_kmh"))
-            if speed_val is not None and not (0.0 <= speed_val <= 250.0):
-                speed_val = None
-            d_vis_val = _parse_optional_float(data.get("d_vis_m"))
-            ohi_val = _parse_optional_float(data.get("ohi"))
+            raw_speed_in = data.get("speed_kmh")
+            speed_val = _parse_optional_float(raw_speed_in)
+            if raw_speed_in is not None and (speed_val is None or not (0.0 <= speed_val <= 250.0)):
+                return self._send_json({"error": "speed_kmh must be a finite number in [0, 250]"}, status=400)
+
+            raw_dvis_in = data.get("d_vis_m")
+            d_vis_val = _parse_optional_float(raw_dvis_in)
+            if raw_dvis_in is not None and (d_vis_val is None or not (0.0 < d_vis_val <= 500.0)):
+                return self._send_json({"error": "d_vis_m must be a finite number in (0, 500]"}, status=400)
+
+            raw_ohi_in = data.get("ohi")
+            ohi_val = _parse_optional_float(raw_ohi_in)
+            if raw_ohi_in is not None and (ohi_val is None or not (0.0 <= ohi_val <= 100.0)):
+                return self._send_json({"error": "ohi must be a finite number in [0, 100]"}, status=400)
+
             gps_acc_val = _parse_optional_float(data.get("gps_accuracy_m"))
             if gps_acc_val is not None and gps_acc_val < 0:
                 gps_acc_val = None

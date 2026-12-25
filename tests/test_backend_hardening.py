@@ -568,6 +568,48 @@ class TestBackendHardeningHTTP(unittest.TestCase):
             self.assertEqual(r_https.status, 200)
             self.assertIn("max-age=31536000", r_https.getheader("Strict-Transport-Security") or "")
 
+    def test_log_rejects_invalid_coords_and_metrics(self):
+        bad_cases = [
+            {"name": "BadLat", "lat": 95.0, "lon": 85.6, "gps_consent": True, "idempotency_key": "bad-lat"},
+            {"name": "BadLon", "lat": 20.1, "lon": -200.0, "gps_consent": True, "idempotency_key": "bad-lon"},
+            {"name": "BadSpeed", "lat": 20.182, "lon": 85.621, "speed_kmh": -5, "idempotency_key": "bad-spd"},
+            {"name": "BadDvis", "lat": 20.182, "lon": 85.621, "d_vis_m": -10, "idempotency_key": "bad-dvis"},
+            {"name": "BadOhi", "lat": 20.182, "lon": 85.621, "ohi": -1.0, "idempotency_key": "bad-ohi"},
+        ]
+        for payload in bad_cases:
+            r, _ = self._request("POST", "/api/sanjaya/log", payload)
+            self.assertEqual(r.status, 400, f"Expected 400 for {payload['name']}, got {r.status}")
+
+    def test_engine_fuzz_nan_inf_and_rgb_safety(self):
+        from dataclasses import asdict
+        import numpy as np
+        from engine.speed_physics import evaluate_speed_safety
+        from engine.vision_physics import NivisVisionEngine, standard_baseline_detect
+
+        # Non-finite / missing speed, glare, or GPS must never raise or emit NaN
+        for kw in (
+            {"speed_kmh": float("nan"), "glare_index": 0.4, "road_contrast": 0.4},
+            {"speed_kmh": float("inf"), "glare_index": 0.4, "road_contrast": 0.4},
+            {"speed_kmh": 60.0, "glare_index": float("nan"), "road_contrast": 0.4},
+            {"speed_kmh": None, "glare_index": 0.3, "road_contrast": 0.4, "live_gps_mode": False},
+            {"speed_kmh": 60.0, "glare_index": 0.3, "road_contrast": 0.4, "live_gps_mode": True, "gps_age_s": float("nan")},
+        ):
+            st = asdict(evaluate_speed_safety(**kw))
+            json.dumps(st, allow_nan=False)
+            self.assertEqual(st["risk_level"], "UNASSESSABLE")
+
+        # Baseline and NIVIS detectors must handle 3-channel RGB, 4-channel RGBA, and tiny 1x1 frames cleanly
+        eng = NivisVisionEngine(fps=0.0, horizon_frac=99.0)
+        for arr in (
+            np.zeros((270, 480, 3), dtype=np.uint8),
+            np.zeros((270, 480, 4), dtype=np.uint8),
+            np.zeros((1, 1, 3), dtype=np.uint8),
+        ):
+            d1 = standard_baseline_detect(arr, horizon_frac=0.43)
+            d2 = eng.process_frame(arr)
+            self.assertTrue(d1.unassessable)
+            self.assertTrue(d2.unassessable)
+
 
 if __name__ == "__main__":
     unittest.main()

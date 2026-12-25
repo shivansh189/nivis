@@ -238,25 +238,66 @@ def evaluate_speed_safety(
     gps_age_s: Optional[float] = None,
     gps_accuracy_m: Optional[float] = None,
 ) -> SpeedSafetyState:
-    # 1. Fail-Safe UNASSESSABLE Gate (camera occlusion/blur, negative speed/GPS, or stale/inaccurate live GPS)
+    # Sanitize optional numeric bounds so non-finite or non-positive values never leak NaN/Inf
+    if posted_speed_limit_kmh is not None and (
+        not isinstance(posted_speed_limit_kmh, (int, float))
+        or isinstance(posted_speed_limit_kmh, bool)
+        or not math.isfinite(posted_speed_limit_kmh)
+        or posted_speed_limit_kmh <= 0.0
+    ):
+        posted_speed_limit_kmh = None
+    if curve_radius_m is not None and (
+        not isinstance(curve_radius_m, (int, float))
+        or isinstance(curve_radius_m, bool)
+        or not math.isfinite(curve_radius_m)
+        or curve_radius_m <= 0.0
+    ):
+        curve_radius_m = None
+    if not isinstance(road_contrast, (int, float)) or isinstance(road_contrast, bool) or not math.isfinite(road_contrast):
+        road_contrast = 0.0
+    if not isinstance(grade_fraction, (int, float)) or isinstance(grade_fraction, bool) or not math.isfinite(grade_fraction):
+        grade_fraction = 0.0
+
+    # 1. Fail-Safe UNASSESSABLE Gate (camera occlusion/blur, missing/non-finite/negative speed or glare, or invalid/stale live GPS)
     unassessable_reason = camera_unassessable_reason
-    if unassessable_reason is None and speed_kmh is not None and speed_kmh < 0.0:
-        unassessable_reason = f"Invalid negative speed ({speed_kmh:.1f} km/h)"
+    glare_finite = isinstance(glare_index, (int, float)) and not isinstance(glare_index, bool) and math.isfinite(glare_index)
+    safe_glare = round(max(0.0, min(1.0, float(glare_index))), 3) if glare_finite else 0.0
+    speed_valid = isinstance(speed_kmh, (int, float)) and not isinstance(speed_kmh, bool) and math.isfinite(speed_kmh)
+
+    if unassessable_reason is None and not glare_finite:
+        unassessable_reason = "Glare telemetry non-finite"
+    if unassessable_reason is None and speed_kmh is None:
+        unassessable_reason = "GPS speed signal missing" if live_gps_mode else "Speed telemetry missing"
+    elif unassessable_reason is None and not speed_valid:
+        unassessable_reason = "Speed telemetry non-finite"
+    elif unassessable_reason is None and float(speed_kmh) < 0.0:
+        unassessable_reason = f"Invalid negative speed ({float(speed_kmh):.1f} km/h)"
+
     if unassessable_reason is None and live_gps_mode:
-        if speed_kmh is None:
-            unassessable_reason = "GPS speed signal missing"
-        elif gps_age_s is not None and (gps_age_s < 0.0 or gps_age_s > 3.0):
-            unassessable_reason = f"GPS speed age invalid/stale ({gps_age_s:.1f}s)"
-        elif gps_accuracy_m is not None and (gps_accuracy_m < 0.0 or gps_accuracy_m > 25.0):
-            unassessable_reason = f"GPS accuracy invalid/poor ({gps_accuracy_m:.0f}m)"
+        if gps_age_s is not None and (
+            not isinstance(gps_age_s, (int, float))
+            or isinstance(gps_age_s, bool)
+            or not math.isfinite(gps_age_s)
+            or gps_age_s < 0.0
+            or gps_age_s > 3.0
+        ):
+            unassessable_reason = "GPS speed age invalid/stale"
+        elif gps_accuracy_m is not None and (
+            not isinstance(gps_accuracy_m, (int, float))
+            or isinstance(gps_accuracy_m, bool)
+            or not math.isfinite(gps_accuracy_m)
+            or gps_accuracy_m < 0.0
+            or gps_accuracy_m > 25.0
+        ):
+            unassessable_reason = "GPS accuracy invalid/poor"
 
     if unassessable_reason is not None:
         return SpeedSafetyState(
-            speed_kmh=round(speed_kmh, 1) if speed_kmh is not None else None,
+            speed_kmh=round(float(speed_kmh), 1) if speed_valid else None,
             vehicle_class=vehicle_class,
             weather=weather,
             sensor_tier=sensor_tier,
-            glare_index=round(glare_index, 3),
+            glare_index=safe_glare,
             veiling_luminance_cd_m2=0.0,
             effective_visibility_m=None,
             stopping_distance_m=None,
@@ -274,7 +315,8 @@ def evaluate_speed_safety(
             advisory_message=f"UNASSESSABLE: {unassessable_reason}. Drive cautiously and obey posted limits.",
         )
 
-    assert speed_kmh is not None
+    speed_kmh = float(speed_kmh)
+    glare_index = float(glare_index)
     d_vis, lv, vision_status = compute_effective_visibility_m(
         glare_index=glare_index,
         road_contrast=road_contrast,

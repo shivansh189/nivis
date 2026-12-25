@@ -2,6 +2,15 @@
 
 All notable releases of **NIVIS** (*Night Infrared Visibility & IRC Speed*) are documented here.
 
+## [v1.2.0] - 2026-12-26
+
+### Fixed & Hardened (Red-Team Chaos & Fuzz Pass)
+- **Physics Engine (`engine/speed_physics.py`):** Guarded `evaluate_speed_safety` against `NaN`/`Inf`, missing `speed_kmh` (eliminating `AssertionError`), non-finite `glare_index`, and non-finite `gps_age_s`/`gps_accuracy_m`, cleanly failing closed to JSON-safe `UNASSESSABLE` with zero non-finite leaks.
+- **Vision Engine (`engine/vision_physics.py`):** Hardened `standard_baseline_detect` to auto-convert 3-channel RGB / 4-channel RGBA frames via `to_luminance`, clamped `horizon_frac`/`fps` bounds in `NivisVisionEngine`, and added graceful `UNASSESSABLE` handling for sub-4px degenerate frames.
+- **Backend Input & Cache Integrity (`app.py`):** Enforced strict `400` rejection on out-of-range `lat`/`lon`, negative `speed_kmh`, negative `d_vis_m`, and negative `ohi` in `POST /api/sanjaya/log`; switched `/api/benchmark` and `/api/benchmark/real` to `Cache-Control: no-cache` + `ETag` for always-fresh `304` revalidation.
+- **Live UI Loop & Parallel Resilience (`static/js/app_ui.js`):** Isolated transient single-frame errors inside `tick()` so the live safety loop can never stall permanently; preserved final HTTP status (`503`) across exponential-backoff retries in `dedupedGetJson`; decoupled Tab 3's parallel benchmark renders with a `benchLoadSeq` race guard so one slow/failed endpoint never blocks the other.
+- **Permanent Regression Tests (`tests/test_backend_hardening.py`):** Added fuzz/domain regression tests (`23/23` Python tests OK, `ALL_SLICE_CHECKS_PASSED` in JS, `0` findings across desktop `1440x900` + mobile `390x844` Playwright chaos testing).
+
 ## [v1.1.0] - 2026-12-26
 
 ### Added

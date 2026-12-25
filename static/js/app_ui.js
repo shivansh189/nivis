@@ -811,15 +811,17 @@ const inFlightGets = new Map();
 const MAX_DEAD_LETTER_LOGS = 20;
 const failedLogQueue = [];
 
-function dedupedGetJson(url, { timeoutMs = 8000, maxRetries = 2, baseDelayMs = 250 } = {}) {
+function dedupedGetJson(url, { timeoutMs = 8000, maxRetries = 2, baseDelayMs = 150 } = {}) {
   if (inFlightGets.has(url)) {
     return inFlightGets.get(url);
   }
   const promise = (async () => {
     let lastErr = null;
+    let lastStatus = 0;
     for (let attempt = 0; attempt <= maxRetries; attempt++) {
       try {
-        const res = await fetchWithTimeout(url, {}, timeoutMs);
+        const res = await fetchWithTimeout(url, { cache: "no-cache" }, timeoutMs);
+        lastStatus = res.status;
         if (res.ok) {
           const data = await res.json();
           return { ok: true, status: res.status, data };
@@ -830,6 +832,7 @@ function dedupedGetJson(url, { timeoutMs = 8000, maxRetries = 2, baseDelayMs = 2
         }
         lastErr = new Error(`HTTP ${res.status}`);
       } catch (err) {
+        lastStatus = 0;
         lastErr = err;
       }
       if (attempt < maxRetries) {
@@ -837,7 +840,7 @@ function dedupedGetJson(url, { timeoutMs = 8000, maxRetries = 2, baseDelayMs = 2
         await new Promise((r) => setTimeout(r, delay));
       }
     }
-    return { ok: false, status: 0, error: lastErr, data: null };
+    return { ok: false, status: lastStatus, error: lastErr, data: null };
   })().finally(() => {
     inFlightGets.delete(url);
   });
@@ -1560,6 +1563,15 @@ function tick() {
     }
 
     renderSafetyReadouts({ out, physics, hystState, activeSpeedKmh, postedLimit });
+  } catch {
+    // Isolate any single-frame glitch so the live safety loop never stalls permanently
+    processor.resetTemporalStack();
+    invalidateSessionMetrics();
+    const assessEl = document.getElementById("assessPill");
+    if (assessEl) {
+      assessEl.textContent = "UNASSESSABLE";
+      assessEl.className = "pill danger";
+    }
   } finally {
     isProcessingFrame = false;
     if (!document.hidden) {
@@ -2047,142 +2059,145 @@ async function initOrRefreshMap() {
   renderCorridorTable(corridors, corridorSearchInput ? corridorSearchInput.value : "");
 }
 
+let benchLoadSeq = 0;
+
 // TAB 3: Parallel Controlled Synthetic & Real Indian Road Benchmark Loader
 async function loadBenchmarks() {
+  const reqId = ++benchLoadSeq;
   const synthTbody = document.querySelector("#benchTable tbody");
   const realTbody = document.querySelector("#realBenchTable tbody");
   const realPill = document.getElementById("realBenchPill");
   renderTableSkeleton(synthTbody, 7, 4);
   if (realTbody) renderTableSkeleton(realTbody, 6, 4);
 
-  // Run synthetic + real Indian road benchmark requests in parallel (deduped with exponential backoff)
-  const [synthRes, realRes] = await Promise.all([
-    dedupedGetJson("/api/benchmark", { timeoutMs: 8000, maxRetries: 2 }),
-    realPill && realTbody
-      ? dedupedGetJson("/api/benchmark/real", { timeoutMs: 8000, maxRetries: 2 })
-      : Promise.resolve(null),
-  ]);
-
-  if (realPill && realTbody && realRes) {
-    if (!realRes.ok) {
-      realPill.textContent = realRes.status ? `IDD-AW unavailable (HTTP ${realRes.status})` : "IDD-AW offline";
+  // Fire both requests in parallel and render each section independently as soon as it resolves
+  const synthTask = dedupedGetJson("/api/benchmark", { timeoutMs: 8000, maxRetries: 2 }).then((synthRes) => {
+    if (reqId !== benchLoadSeq) return;
+    if (!synthRes.ok) {
+      document.getElementById("benchCpuPill").textContent = synthRes.status
+        ? `Benchmark unavailable (HTTP ${synthRes.status})`
+        : "Benchmark unavailable (offline)";
       renderTableEmptyState(
-        realTbody,
-        6,
-        realRes.status
-          ? `Real IDD-AW benchmark unavailable (HTTP ${realRes.status}).`
-          : "Offline: real IDD-AW metrics live in results/real_indian_benchmark.json.",
+        synthTbody,
+        7,
+        synthRes.status
+          ? `Synthetic benchmark unavailable (HTTP ${synthRes.status}).`
+          : "Offline: run `python scripts/benchmark_failures.py` locally to inspect CLI output.",
         "Retry",
         () => loadBenchmarks(),
       );
-    } else {
-      const rData = realRes.data;
-      const ov = rData && rData.overall_summary;
-      const byCond = rData && rData.by_condition;
-      if (ov && byCond && typeof byCond === "object") {
-        realPill.textContent = `${ov.total_frames_evaluated} frames | median ${ov.latency_median_ms} ms (p95 ${ov.latency_p95_ms} ms)`;
-        const order = ["night", "dusk", "rain", "daytime"];
-        const rRows = order.filter((k) => byCond[k]).map((k) => {
-          const c = byCond[k];
-          const tr = makeEl("tr");
-          tr.append(
-            makeEl("td", k.charAt(0).toUpperCase() + k.slice(1)),
-            makeEl("td", String(c.frames_evaluated)),
-            makeEl("td", `${c.latency_median_ms} / ${c.latency_p95_ms} ms`),
-            makeEl("td", `${c.glare_activation_rate_pct}%`),
-            makeEl("td", `${c.d_vis_median_m} m / ${c.ohi_median}x`),
-            makeEl("td", `${c.hud_advisory_median_kmh} km/h (${c.assumed_speed_kmh} / ${c.assumed_posted_limit_kmh} km/h)`),
-          );
-          return tr;
-        });
-        realTbody.replaceChildren(...rRows);
-      } else {
-        renderTableEmptyState(realTbody, 6, "Real IDD-AW benchmark data invalid.", "Retry", () => loadBenchmarks());
-      }
+      return;
     }
-  }
+    const data = synthRes.data;
+    if (
+      !data ||
+      !data.summary ||
+      typeof data.summary !== "object" ||
+      !Array.isArray(data.scenarios) ||
+      !Array.isArray(data.summary.honest_limitations)
+    ) {
+      document.getElementById("benchCpuPill").textContent = "Benchmark unavailable (invalid data)";
+      renderTableEmptyState(synthTbody, 7, "Benchmark response could not be validated.", "Retry", () => loadBenchmarks());
+      return;
+    }
+    document.getElementById("benchCpuPill").textContent =
+      `Python CPU: median ${data.summary.median_cpu_ms_per_frame} ms (p95 ${data.summary.p95_cpu_ms_per_frame} ms)`;
 
-  if (!synthRes.ok) {
-    document.getElementById("benchCpuPill").textContent = synthRes.status
-      ? `Benchmark unavailable (HTTP ${synthRes.status})`
-      : "Benchmark unavailable (offline)";
-    renderTableEmptyState(
-      synthTbody,
-      7,
-      synthRes.status
-        ? `Synthetic benchmark unavailable (HTTP ${synthRes.status}).`
-        : "Offline: run `python scripts/benchmark_failures.py` locally to inspect CLI output.",
-      "Retry",
-      () => loadBenchmarks(),
-    );
-    return;
-  }
-  const data = synthRes.data;
-  if (
-    !data ||
-    !data.summary ||
-    typeof data.summary !== "object" ||
-    !Array.isArray(data.scenarios) ||
-    !Array.isArray(data.summary.honest_limitations)
-  ) {
-    document.getElementById("benchCpuPill").textContent = "Benchmark unavailable (invalid data)";
-    renderTableEmptyState(synthTbody, 7, "Benchmark response could not be validated.", "Retry", () => loadBenchmarks());
-    return;
-  }
-  document.getElementById("benchCpuPill").textContent =
-    `Python CPU: median ${data.summary.median_cpu_ms_per_frame} ms (p95 ${data.summary.p95_cpu_ms_per_frame} ms)`;
+    const rows = data.scenarios.map((r) => {
+      const tr = makeEl("tr");
 
-  const tbody = synthTbody;
-  const rows = data.scenarios.map((r) => {
-    const tr = makeEl("tr");
+      const tdLabel = makeEl("td");
+      tdLabel.appendChild(makeEl("strong", r.label));
 
-    const tdLabel = makeEl("td");
-    tdLabel.appendChild(makeEl("strong", r.label));
+      const tdBase = makeEl("td", `${r.baseline_first_detect_m} m`);
 
-    const tdBase = makeEl("td", `${r.baseline_first_detect_m} m`);
+      const tdT1 = makeEl("td");
+      tdT1.appendChild(makeEl("strong", `${r.tier1_first_detect_m} m`));
+      tdT1.appendChild(document.createTextNode(" "));
+      const t1Gain = makeEl("span", `(${r.tier1_gain_m >= 0 ? "+" : ""}${r.tier1_gain_m}m)`);
+      t1Gain.style.cssText = "color:#fbbf24;font-size:11px;";
+      tdT1.appendChild(t1Gain);
 
-    const tdT1 = makeEl("td");
-    tdT1.appendChild(makeEl("strong", `${r.tier1_first_detect_m} m`));
-    tdT1.appendChild(document.createTextNode(" "));
-    const t1Gain = makeEl("span", `(${r.tier1_gain_m >= 0 ? "+" : ""}${r.tier1_gain_m}m)`);
-    t1Gain.style.cssText = "color:#fbbf24;font-size:11px;";
-    tdT1.appendChild(t1Gain);
+      const tdT2 = makeEl("td");
+      const t2Val = makeEl("strong", `${r.tier2_nir_first_detect_m} m`);
+      t2Val.style.color = "#34d399";
+      tdT2.appendChild(t2Val);
+      tdT2.appendChild(document.createTextNode(" "));
+      const t2Gain = makeEl("span", `(${r.tier2_gain_m >= 0 ? "+" : ""}${r.tier2_gain_m}m)`);
+      t2Gain.style.cssText = "color:#34d399;font-size:11px;";
+      tdT2.appendChild(t2Gain);
 
-    const tdT2 = makeEl("td");
-    const t2Val = makeEl("strong", `${r.tier2_nir_first_detect_m} m`);
-    t2Val.style.color = "#34d399";
-    tdT2.appendChild(t2Val);
-    tdT2.appendChild(document.createTextNode(" "));
-    const t2Gain = makeEl("span", `(${r.tier2_gain_m >= 0 ? "+" : ""}${r.tier2_gain_m}m)`);
-    t2Gain.style.cssText = "color:#34d399;font-size:11px;";
-    tdT2.appendChild(t2Gain);
+      const tdRecall = makeEl("td", `${r.baseline_recall_pct}% / ${r.tier1_recall_pct}% / ${r.tier2_recall_pct}%`);
+      const tdFp = makeEl("td", `${r.baseline_fp_frames} / ${r.tier1_fp_frames} / ${r.tier2_fp_frames}`);
 
-    const tdRecall = makeEl("td", `${r.baseline_recall_pct}% / ${r.tier1_recall_pct}% / ${r.tier2_recall_pct}%`);
-    const tdFp = makeEl("td", `${r.baseline_fp_frames} / ${r.tier1_fp_frames} / ${r.tier2_fp_frames}`);
+      const tdOhi = makeEl("td");
+      tdOhi.appendChild(document.createTextNode("OHI "));
+      tdOhi.appendChild(makeEl("strong", `${r.tier1_median_ohi}x`));
+      tdOhi.appendChild(document.createTextNode(" -> "));
+      tdOhi.appendChild(makeEl("strong", `${r.tier1_safe_speed_kmh}`));
+      tdOhi.appendChild(document.createTextNode(` (HUD ${r.tier1_hud_advisory_kmh} km/h)${r.tier1_clamped_by_posted ? " [CLAMPED]" : ""}`));
 
-    const tdOhi = makeEl("td");
-    tdOhi.appendChild(document.createTextNode("OHI "));
-    tdOhi.appendChild(makeEl("strong", `${r.tier1_median_ohi}x`));
-    tdOhi.appendChild(document.createTextNode(" -> "));
-    tdOhi.appendChild(makeEl("strong", `${r.tier1_safe_speed_kmh}`));
-    tdOhi.appendChild(document.createTextNode(` (HUD ${r.tier1_hud_advisory_kmh} km/h)${r.tier1_clamped_by_posted ? " [CLAMPED]" : ""}`));
+      tr.append(tdLabel, tdBase, tdT1, tdT2, tdRecall, tdFp, tdOhi);
+      return tr;
+    });
+    synthTbody.replaceChildren(...rows);
 
-    tr.append(tdLabel, tdBase, tdT1, tdT2, tdRecall, tdFp, tdOhi);
-    return tr;
+    if (data.failsafe_checks) {
+      const fc = data.failsafe_checks;
+      document.getElementById("failsafeDetails").textContent =
+        `Occluded Lens -> UNASSESSABLE: ${fc.occluded_lens_unassessable} | ` +
+        `Severe Blur -> UNASSESSABLE: ${fc.severe_blur_unassessable} | ` +
+        `Stale GPS (>3s) -> UNASSESSABLE: ${fc.stale_gps_unassessable} | ` +
+        `Poor GPS (>25m) -> UNASSESSABLE: ${fc.poor_gps_accuracy_unassessable} | ` +
+        `Glare Attack/1s-Decay: ${fc.glare_fast_attack_val} -> ${fc.glare_slow_decay_after_1s} | ` +
+        `OHI Hysteresis & 8s Cooldown: ${fc.hysteresis_pass}`;
+    }
+
+    const limitsList = document.getElementById("honestLimitsList");
+    limitsList.replaceChildren(...data.summary.honest_limitations.map((x) => makeEl("li", x)));
   });
-  tbody.replaceChildren(...rows);
 
-  if (data.failsafe_checks) {
-    const fc = data.failsafe_checks;
-    document.getElementById("failsafeDetails").textContent =
-      `Occluded Lens -> UNASSESSABLE: ${fc.occluded_lens_unassessable} | ` +
-      `Severe Blur -> UNASSESSABLE: ${fc.severe_blur_unassessable} | ` +
-      `Stale GPS (>3s) -> UNASSESSABLE: ${fc.stale_gps_unassessable} | ` +
-      `Poor GPS (>25m) -> UNASSESSABLE: ${fc.poor_gps_accuracy_unassessable} | ` +
-      `Glare Attack/1s-Decay: ${fc.glare_fast_attack_val} -> ${fc.glare_slow_decay_after_1s} | ` +
-      `OHI Hysteresis & 8s Cooldown: ${fc.hysteresis_pass}`;
-  }
+  const realTask = (realPill && realTbody)
+    ? dedupedGetJson("/api/benchmark/real", { timeoutMs: 8000, maxRetries: 2 }).then((realRes) => {
+        if (reqId !== benchLoadSeq) return;
+        if (!realRes.ok) {
+          realPill.textContent = realRes.status ? `IDD-AW unavailable (HTTP ${realRes.status})` : "IDD-AW offline";
+          renderTableEmptyState(
+            realTbody,
+            6,
+            realRes.status
+              ? `Real IDD-AW benchmark unavailable (HTTP ${realRes.status}).`
+              : "Offline: real IDD-AW metrics live in results/real_indian_benchmark.json.",
+            "Retry",
+            () => loadBenchmarks(),
+          );
+        } else {
+          const rData = realRes.data;
+          const ov = rData && rData.overall_summary;
+          const byCond = rData && rData.by_condition;
+          if (ov && byCond && typeof byCond === "object") {
+            realPill.textContent = `${ov.total_frames_evaluated} frames | median ${ov.latency_median_ms} ms (p95 ${ov.latency_p95_ms} ms)`;
+            const order = ["night", "dusk", "rain", "daytime"];
+            const rRows = order.filter((k) => byCond[k]).map((k) => {
+              const c = byCond[k];
+              const tr = makeEl("tr");
+              tr.append(
+                makeEl("td", k.charAt(0).toUpperCase() + k.slice(1)),
+                makeEl("td", String(c.frames_evaluated)),
+                makeEl("td", `${c.latency_median_ms} / ${c.latency_p95_ms} ms`),
+                makeEl("td", `${c.glare_activation_rate_pct}%`),
+                makeEl("td", `${c.d_vis_median_m} m / ${c.ohi_median}x`),
+                makeEl("td", `${c.hud_advisory_median_kmh} km/h (${c.assumed_speed_kmh} / ${c.assumed_posted_limit_kmh} km/h)`),
+              );
+              return tr;
+            });
+            realTbody.replaceChildren(...rRows);
+          } else {
+            renderTableEmptyState(realTbody, 6, "Real IDD-AW benchmark data invalid.", "Retry", () => loadBenchmarks());
+          }
+        }
+      })
+    : Promise.resolve();
 
-  const limitsList = document.getElementById("honestLimitsList");
-  limitsList.replaceChildren(...data.summary.honest_limitations.map((x) => makeEl("li", x)));
+  await Promise.all([synthTask, realTask]);
 }

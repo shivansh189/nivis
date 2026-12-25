@@ -170,11 +170,24 @@ def standard_baseline_detect(luma: np.ndarray, horizon_frac: float = 0.43) -> Fr
     no temporal stacking, no wiper rejection).
     """
     t0 = time.perf_counter()
+    luma = to_luminance(luma)
     h, w = luma.shape
+    hf = max(0.35, min(0.65, float(horizon_frac)))
+    if h < 4 or w < 4:
+        return FrameDetection(
+            detected=False, bbox=None, confidence=0.0,
+            estimated_distance_m=None, ttc_seconds=None,
+            mode_used="UNASSESSABLE", wiper_rejected=False,
+            glare_index=0.0, raw_glare_index=0.0, road_contrast=0.0,
+            pitch_shift_px=0, unassessable=True,
+            unassessable_reason=f"Frame too small ({w}x{h})",
+            laplacian_var=0.0, frame_std=0.0,
+            processing_ms=round((time.perf_counter() - t0) * 1000.0, 2),
+        )
     scale = w / 320.0
-    unass, reason, f_std, lap_v = check_frame_assessability(luma, horizon_frac)
+    unass, reason, f_std, lap_v = check_frame_assessability(luma, hf)
     glare_idx, _, road_contrast, is_day = estimate_glare_and_veil_fast(luma)
-    lane_mask = build_ego_lane_mask(h, w, horizon_frac)
+    lane_mask = build_ego_lane_mask(h, w, hf)
 
     gx = np.abs(np.diff(luma, axis=1, prepend=luma[:, :1]))
     gy = np.abs(np.diff(luma, axis=0, prepend=luma[:1, :]))
@@ -227,8 +240,8 @@ def standard_baseline_detect(luma: np.ndarray, horizon_frac: float = 0.43) -> Fr
 
 class NivisVisionEngine:
     def __init__(self, fps: float = 15.0, horizon_frac: float = 0.43):
-        self.fps = fps
-        self.horizon_frac = horizon_frac
+        self.fps = max(1.0, float(fps)) if isinstance(fps, (int, float)) and math.isfinite(fps) else 15.0
+        self.horizon_frac = max(0.35, min(0.65, float(horizon_frac))) if isinstance(horizon_frac, (int, float)) and math.isfinite(horizon_frac) else 0.43
         self.frame_buffer: list[np.ndarray] = []
         self.prev_luma: Optional[np.ndarray] = None
         self.prev_width_px: Optional[float] = None
