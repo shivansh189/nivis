@@ -356,7 +356,7 @@ def build_sanjaya_geojson(extra_events: list[dict] | None = None) -> dict:
 
     return {
         "type": "FeatureCollection",
-        "name": "VIRAM_Odisha_Night_Glare_Audit_Sanjaya",
+        "name": "NIVIS_Odisha_Night_Glare_Audit_Sanjaya",
         "crs": {"type": "name", "properties": {"name": "urn:ogc:def:crs:OGC:1.3:CRS84"}},
         "features": features,
     }

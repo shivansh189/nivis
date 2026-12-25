@@ -1,4 +1,4 @@
-# VIRAM Tier-2 Validated Optical Extension / Hardware Roadmap
+# NIVIS Tier-2 Validated Optical Extension / Hardware Roadmap
 ## INR 1,500 External-Emitter 850 nm Near-Infrared (NIR) Spectral-Split Pod
 
 > **Clear PoC vs. Roadmap Framing:**
@@ -15,7 +15,7 @@
 3. **Honest Material, Range & Weather Limits (Never Inflated):**
    - **Realistic Low-Cost Pod Range:** **35 to 55 meters** under 1/60 s highway exposure and compact IEC-capped LED optical power (not 100 m).
    - **Carbon-Black Targets Remain Low-Reflectance:** Unlike dyed cotton clothing, **carbon-black materials (rubber tires, wet bituminous asphalt, matte soot)** absorb strongly even at 850 nm.
-   - **Older Indian Tungsten Halogen Headlights:** Emit significant (~46% relative) 850 nm IR; glare is reduced rather than eliminated, and VIRAM falls back to the **OHI Safe Speed Ceiling**.
+   - **Older Indian Tungsten Halogen Headlights:** Emit significant (~46% relative) 850 nm IR; glare is reduced rather than eliminated, and NIVIS falls back to the **OHI Safe Speed Ceiling**.
    - **Heavy Monsoon Rain & Dense Fog:** Water droplets scatter 850 nm light; wet-friction OHI capping (`mu = 0.22`) acts as the hard fail-safe.
 
 ---
@@ -27,8 +27,8 @@
 ---
 
 ### 3. Android USB-C UVC Compatibility Reality
-* **Desktop Browsers & Android 14+ Camera2-UVC Devices:** Standard USB-C UVC NoIR cameras work directly inside the VIRAM PWA via `navigator.mediaDevices.getUserMedia` camera selection.
-* **Older Budget Android / Android Go Phones:** Chrome on older Android versions does not expose external USB UVC webcams to `getUserMedia`. For broad rural fleet deployment on older budget phones, Tier-2 uses a **lightweight native Android `libuvc` wrapper bridge** (streaming local WebSocket/MJPEG frames to the exact same offline VIRAM engine).
+* **Desktop Browsers & Android 14+ Camera2-UVC Devices:** Standard USB-C UVC NoIR cameras work directly inside the NIVIS PWA via `navigator.mediaDevices.getUserMedia` camera selection.
+* **Older Budget Android / Android Go Phones:** Chrome on older Android versions does not expose external USB UVC webcams to `getUserMedia`. For broad rural fleet deployment on older budget phones, Tier-2 uses a **lightweight native Android `libuvc` wrapper bridge** (streaming local WebSocket/MJPEG frames to the exact same offline NIVIS engine).
 
 ---
 

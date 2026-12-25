@@ -18,14 +18,14 @@
 ### [0:20 - 1:30] THE WORKING PRODUCT LIVE FROM OUR REPO *(70 Seconds)*
 
 * **[0:20 - 0:42] Live 480x270 Split-Screen, OHI Safe Speed & Village Clamping:**
-  * **Action on Screen:** Point to the **RIGHT (`VIRAM Tier-1`)** 480x270 panel locking onto the unlit hazard after glare-veil subtraction + 1D local-beam normalization, and point to **OHI (`1.97x`)** and **HUD Safe Advisory (`50 km/h`)**. Quickly switch to **Condition 6 (Daytime Rural Village Entry, 40 km/h Posted Limit)** to show `OHI = 0.74x` (visibility unobstructed) while VIRAM strictly **clamps advisory speed to `40 km/h`** (never recommending above posted limits!).
+  * **Action on Screen:** Point to the **RIGHT (`NIVIS Tier-1`)** 480x270 panel locking onto the unlit hazard after glare-veil subtraction + 1D local-beam normalization, and point to **OHI (`1.97x`)** and **HUD Safe Advisory (`50 km/h`)**. Quickly switch to **Condition 6 (Daytime Rural Village Entry, 40 km/h Posted Limit)** to show `OHI = 0.74x` (visibility unobstructed) while NIVIS strictly **clamps advisory speed to `40 km/h`** (never recommending above posted limits!).
   * **Voiceover:**
-    > *"VIRAM runs 100% offline in Airplane Mode on any budget Android phone at 480 by 270 resolution. On the left, a raw detector goes blind in glare. On the right, VIRAM subtracts veiling glare and computes live IRC braking physics: OHI, stopping distance over real visibility, recommending 50 km/h. And in a 40 km/h rural village, even with clear visibility, VIRAM strictly clamps advice to the posted 40 km/h limit."*
+    > *"NIVIS runs 100% offline in Airplane Mode on any budget Android phone at 480 by 270 resolution. On the left, a raw detector goes blind in glare. On the right, NIVIS subtracts veiling glare and computes live IRC braking physics: OHI, stopping distance over real visibility, recommending 50 km/h. And in a 40 km/h rural village, even with clear visibility, NIVIS strictly clamps advice to the posted 40 km/h limit."*
 
 * **[0:42 - 1:02] Honest Photon Limit, Fail-Safe `UNASSESSABLE`, Rain Wipers & Horizon Alignment:**
   * **Action on Screen:** Switch to **Condition 2 (Pitch-Black Black-Clothes Pedestrian)** under Tier-1 (show the honest 28 m visible photon wall) -> toggle **Tier-2 850 nm Optical Roadmap** to show the spectral split. Switch to **Condition 4 (Heavy Monsoon Rain + Wipers)** to show `WIPER SWEEP MASKED` and wet-friction HUD advice dropping to **25 km/h**. Click **Test Occluded Lens** for 3 seconds to prove **`FAIL-SAFE: UNASSESSABLE`** suppresses false speed estimates, then drag the **Horizon Y-Offset** slider briefly.
   * **Voiceover:**
-    > *"We never fake physics. On a pitch-black road, matte-black cotton absorbs 96% of visible light, so Tier-1 caps safe speed while our INR 1,500 external-emitter 850-nanometer NIR roadmap solves black clothes and White LED glare physically. In heavy rain, wipers are masked and wet friction drops safe speed to 25. If the lens is blocked or blurred, VIRAM enters UNASSESSABLE fail-safe instead of guessing."*
+    > *"We never fake physics. On a pitch-black road, matte-black cotton absorbs 96% of visible light, so Tier-1 caps safe speed while our INR 1,500 external-emitter 850-nanometer NIR roadmap solves black clothes and White LED glare physically. In heavy rain, wipers are masked and wet friction drops safe speed to 25. If the lens is blocked or blurred, NIVIS enters UNASSESSABLE fail-safe instead of guessing."*
 
 * **[1:02 - 1:15] Night Cockpit HUD & Airplane-Mode Offline Map:**
   * **Action on Screen:** Click **Night Cockpit HUD** (show the pitch-black/red scotopic-safe screen for 4 seconds) -> exit HUD -> click **Log Glare Spot -> Sanjaya** -> switch to **Tab 2 (Odisha Sanjaya Audit Map)**.
@@ -48,7 +48,7 @@
 
 ### Recording Checklist Before Uploading to Google Drive
 - [ ] Total duration is **under 2:00** (check exact video length).
-- [ ] Zero PowerPoint slides shown: 100% live screen recording of `VIRAM`.
+- [ ] Zero PowerPoint slides shown: 100% live screen recording of `NIVIS`.
 - [ ] Upload MP4 to Google Drive -> Share as **"Anyone with the link -> Viewer"**.
-- [ ] Paste the Drive link into **`README.md` Section 7** BEFORE creating `VIRAM_PoC.zip`.
+- [ ] Paste the Drive link into **`README.md` Section 7** BEFORE creating `NIVIS_PoC.zip`.
 - [ ] Test every link in an **Incognito browser window**.

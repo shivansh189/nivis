@@ -1,5 +1,5 @@
 """
-VIRAM - Local Zero-Dependency Server & Offline Mobile PWA Host.
+NIVIS - Local Zero-Dependency Server & Offline Mobile PWA Host.
 
 Run with a single command:
     python app.py
@@ -169,15 +169,15 @@ def _discover_local_hosts() -> set[str]:
 def build_allowed_host_authorities(port: int) -> set[str]:
     """
     Explicit allowlist of valid Host authorities (defends against DNS rebinding).
-    Operators deploying behind a reverse proxy can add hosts via VIRAM_ALLOWED_HOSTS
-    (comma-separated, e.g. 'viram.example.com,viram.example.com:443').
+    Operators deploying behind a reverse proxy can add hosts via NIVIS_ALLOWED_HOSTS
+    (comma-separated, e.g. 'nivis.example.com,nivis.example.com:443').
     """
     allowed: set[str] = set()
     for h in _discover_local_hosts():
         allowed.add(h)
         if not (h.startswith("[") and "]:" in h) and (":" not in h or h.startswith("[")):
             allowed.add(f"{h}:{port}")
-    extra = os.environ.get("VIRAM_ALLOWED_HOSTS", "")
+    extra = os.environ.get("NIVIS_ALLOWED_HOSTS", "")
     for item in extra.split(","):
         cleaned = item.strip().lower()
         if cleaned:
@@ -435,7 +435,7 @@ class BoundedThreadingHTTPServer(HTTPServer):
         self._max_workers = max(1, int(max_workers))
         self._max_pending = max(0, int(max_pending))
         self._admission_sem = threading.BoundedSemaphore(self._max_workers + self._max_pending)
-        self._executor = ThreadPoolExecutor(max_workers=self._max_workers, thread_name_prefix="viram-http")
+        self._executor = ThreadPoolExecutor(max_workers=self._max_workers, thread_name_prefix="nivis-http")
         self.log_rate_limiter = log_rate_limiter if log_rate_limiter is not None else LOG_RATE_LIMITER
         super().__init__(server_address, RequestHandlerClass)
         bound_port = self.server_address[1]
@@ -488,7 +488,7 @@ class BoundedThreadingHTTPServer(HTTPServer):
             self._executor.shutdown(wait=False, cancel_futures=True)
 
 
-class ViramHandler(SimpleHTTPRequestHandler):
+class NivisHandler(SimpleHTTPRequestHandler):
     timeout = REQUEST_TIMEOUT_S
 
     def __init__(self, *args, **kwargs):
@@ -546,13 +546,13 @@ class ViramHandler(SimpleHTTPRequestHandler):
     def _expected_scheme(self) -> str:
         """
         Determines the externally visible request scheme for strict same-origin checking.
-        Defaults to 'http'. Supports explicit VIRAM_EXTERNAL_SCHEME ('http'|'https') or
-        X-Forwarded-Proto ONLY when VIRAM_TRUST_PROXY=1 is configured.
+        Defaults to 'http'. Supports explicit NIVIS_EXTERNAL_SCHEME ('http'|'https') or
+        X-Forwarded-Proto ONLY when NIVIS_TRUST_PROXY=1 is configured.
         """
-        configured = os.environ.get("VIRAM_EXTERNAL_SCHEME", "").strip().lower()
+        configured = os.environ.get("NIVIS_EXTERNAL_SCHEME", "").strip().lower()
         if configured in ("http", "https"):
             return configured
-        if os.environ.get("VIRAM_TRUST_PROXY", "").strip() == "1":
+        if os.environ.get("NIVIS_TRUST_PROXY", "").strip() == "1":
             xfp = (self.headers.get("X-Forwarded-Proto") or "").split(",", 1)[0].strip().lower()
             if xfp in ("http", "https"):
                 return xfp
@@ -595,16 +595,29 @@ class ViramHandler(SimpleHTTPRequestHandler):
                 break
             remaining -= len(chunk)
 
+    def _drain_small_body_if_present(self) -> None:
+        raw_cl = (self.headers.get("Content-Length") or "").strip()
+        if raw_cl.isascii() and raw_cl.isdigit() and len(raw_cl) <= MAX_CONTENT_LENGTH_DIGITS:
+            cl = int(raw_cl)
+            if 0 < cl <= MAX_DRAIN_BYTES:
+                try:
+                    self._drain_with_deadline(cl)
+                except (TimeoutError, OSError):
+                    pass
+
     def _send_json(self, payload: dict | list, status: int = 200, extra_headers: dict[str, str] | None = None):
         raw = json.dumps(payload, indent=2).encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(raw)))
+        if self.close_connection:
+            self.send_header("Connection", "close")
         if extra_headers:
             for hk, hv in extra_headers.items():
                 self.send_header(hk, hv)
         self.end_headers()
         self.wfile.write(raw)
+        self.wfile.flush()
 
     def end_headers(self):
         for hk, hv in SECURITY_HEADERS.items():
@@ -612,7 +625,7 @@ class ViramHandler(SimpleHTTPRequestHandler):
         super().end_headers()
 
     def _client_rate_limit_key(self) -> str:
-        if os.environ.get("VIRAM_TRUST_PROXY", "").strip() == "1":
+        if os.environ.get("NIVIS_TRUST_PROXY", "").strip() == "1":
             xff = (self.headers.get("X-Forwarded-For") or "").split(",", 1)[0].strip()
             if xff:
                 return xff
@@ -650,6 +663,14 @@ class ViramHandler(SimpleHTTPRequestHandler):
                         data = json.load(f)
             return self._send_json(data)
 
+        if path == "/api/benchmark/real":
+            real_path = os.path.join(ROOT_DIR, "results", "real_indian_benchmark.json")
+            if not os.path.isfile(real_path):
+                return self._send_json({"error": "Real Indian benchmark report not found"}, status=404)
+            with open(real_path, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            return self._send_json(data)
+
         if path == "/api/sanjaya/geojson":
             with STATE_LOCK:
                 snapshot = list(LIVE_LOGGED_EVENTS)
@@ -662,7 +683,7 @@ class ViramHandler(SimpleHTTPRequestHandler):
             raw = json.dumps(payload, indent=2).encode("utf-8")
             self.send_response(200)
             self.send_header("Content-Type", "application/geo+json")
-            self.send_header("Content-Disposition", 'attachment; filename="viram_odisha_sanjaya.geojson"')
+            self.send_header("Content-Disposition", 'attachment; filename="nivis_odisha_sanjaya.geojson"')
             self.send_header("Content-Length", str(len(raw)))
             self.end_headers()
             self.wfile.write(raw)
@@ -691,6 +712,13 @@ class ViramHandler(SimpleHTTPRequestHandler):
         if path == "/assets/nir_pod_schematic.svg":
             return self._send_file(os.path.join(ROOT_DIR, "hardware", "nir_pod_schematic.svg"))
 
+        if path.startswith("/assets/real_proof_frames/"):
+            fname = path.rsplit("/", 1)[-1]
+            if fname in {"proof_daytime.png", "proof_dusk.png", "proof_night.png", "proof_rain.png"}:
+                return self._send_file(os.path.join(ROOT_DIR, "results", "real_proof_frames", fname))
+            self.send_error(404, "File not found")
+            return
+
         return super().do_GET()
 
     def do_POST(self):
@@ -705,11 +733,13 @@ class ViramHandler(SimpleHTTPRequestHandler):
         ok_origin, origin_err = self._validate_host_and_origin()
         if not ok_origin:
             self.close_connection = True
+            self._drain_small_body_if_present()
             return self._send_json({"error": origin_err}, status=403)
 
         content_type = (self.headers.get("Content-Type") or "").split(";", 1)[0].strip().lower()
         if content_type != "application/json":
             self.close_connection = True
+            self._drain_small_body_if_present()
             return self._send_json({"error": "Content-Type must be application/json"}, status=415)
 
         if self.headers.get("Transfer-Encoding") is not None:
@@ -1080,9 +1110,9 @@ class ViramHandler(SimpleHTTPRequestHandler):
 
 def main():
     port = int(os.environ.get("PORT", "8000"))
-    server = BoundedThreadingHTTPServer(("0.0.0.0", port), ViramHandler)
+    server = BoundedThreadingHTTPServer(("0.0.0.0", port), NivisHandler)
     print("=" * 72)
-    print(f" VIRAM Offline Mobile PWA & Audit Server running! (workers={MAX_CONCURRENT_WORKERS})")
+    print(f" NIVIS Offline Mobile PWA & Audit Server running! (workers={MAX_CONCURRENT_WORKERS})")
     print(f"   -> Open on this PC : http://localhost:{port}")
     print(f"   -> Open on Phone   : http://<your-local-wifi-ip>:{port}")
     print(f"   -> Press Ctrl+C to stop")
@@ -1090,7 +1120,7 @@ def main():
     try:
         server.serve_forever()
     except KeyboardInterrupt:
-        print("\nShutting down VIRAM server.")
+        print("\nShutting down NIVIS server.")
         server.server_close()
 
 

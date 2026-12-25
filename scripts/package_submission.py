@@ -1,10 +1,10 @@
-"""VIRAM Submission Packaging Script (Milestone 4).
+"""NIVIS Submission Packaging Script (Milestone 4).
 
 Builds the final submission bundle inside the gitignored `submission_bundle/` directory:
-  1. VIRAM_Idea_Submission.docx  (6 structured pages, within 4-6 page requirement)
-  2. VIRAM_Pitch_Deck.pptx       (exactly 9 slides, dark instrument-panel theme)
-  3. VIRAM_Source_Code.zip       (clean Git-tracked source files only)
-  4. VIRAM_Demo_2027.mp4         (copied from a verified Person 1 video via --demo-video)
+  1. NIVIS_Idea_Submission.docx  (6 structured pages, within 4-6 page requirement)
+  2. NIVIS_Pitch_Deck.pptx       (exactly 9 slides, dark instrument-panel theme)
+  3. NIVIS_Source_Code.zip       (clean Git-tracked source files only)
+  4. NIVIS_Demo_2027.mp4         (copied from a verified Person 1 video via --demo-video)
 
 Never fabricates benchmark metrics, team bios, or demo videos. If the verified demo video
 is unavailable, the script clearly reports the blocker instead of creating a placeholder.
@@ -58,10 +58,10 @@ ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BUNDLE_DIR = os.path.join(ROOT_DIR, "submission_bundle")
 RESULTS_DIR = os.path.join(ROOT_DIR, "results")
 
-DOCX_NAME = "VIRAM_Idea_Submission.docx"
-PPTX_NAME = "VIRAM_Pitch_Deck.pptx"
-ZIP_NAME = "VIRAM_Source_Code.zip"
-MP4_NAME = "VIRAM_Demo_2027.mp4"
+DOCX_NAME = "NIVIS_Idea_Submission.docx"
+PPTX_NAME = "NIVIS_Pitch_Deck.pptx"
+ZIP_NAME = "NIVIS_Source_Code.zip"
+MP4_NAME = "NIVIS_Demo_2027.mp4"
 
 # Dark instrument-panel palette
 BG_DARK = PptRGB(0x07, 0x0C, 0x16)
@@ -242,7 +242,7 @@ def render_architecture_diagram(out_path: str, dark: bool = True) -> str:
         arr = FancyArrowPatch((x1, y1), (x2, y2), arrowstyle="-|>,head_length=5,head_width=3", color=col, linewidth=1.6)
         ax.add_patch(arr)
 
-    ax.text(5.8, 3.04, "VIRAM Offline On-Device Pipeline & Hardened Sanjaya Backend Workflow", color=txt, fontsize=11, fontweight="bold", ha="center")
+    ax.text(5.8, 3.04, "NIVIS Offline On-Device Pipeline & Hardened Sanjaya Backend Workflow", color=txt, fontsize=11, fontweight="bold", ha="center")
 
     box(0.20, 1.45, 1.85, 1.25, "1. CAPTURE", "Rear Phone Cam\nor USB-C NoIR (T2)\n+ Device GPS\n480x270 ROI", "#38bdf8")
     box(2.35, 1.45, 1.95, 1.25, "2. FAIL-SAFE GATE", "Occlusion (std<3.0)\nBlur (Lap<6.0)\nGPS age>3s / acc>25m\n-> UNASSESSABLE", "#ef4444")
@@ -435,7 +435,7 @@ def build_docx(out_path: str, synth: dict, real: dict, arch_png: str) -> int:
         sec.footer_distance = Inches(0.25)
         fp = sec.footer.paragraphs[0]
         fp.alignment = WD_ALIGN_PARAGRAPH.CENTER
-        fr = fp.add_run("VIRAM | Road Safety Innovation Challenge & Hackathon 2027 | CoERS IIT Madras x PanIIT Odisha Summit")
+        fr = fp.add_run("NIVIS | Road Safety Innovation Challenge & Hackathon 2027 | CoERS IIT Madras x PanIIT Odisha Summit")
         fr.font.size = Pt(7.5)
         fr.font.color.rgb = RGBColor(0x64, 0x74, 0x8B)
 
@@ -454,7 +454,7 @@ def build_docx(out_path: str, synth: dict, real: dict, arch_png: str) -> int:
     r_tag.font.color.rgb = RGBColor(0xFB, 0xBF, 0x24)
     p2 = bc.add_paragraph()
     p2.paragraph_format.space_after = Pt(4)
-    r_title = p2.add_run("VIRAM: Night Infrared Visibility & IRC Speed")
+    r_title = p2.add_run("NIVIS: Night Infrared Visibility & IRC Speed")
     r_title.bold = True
     r_title.font.size = Pt(22)
     r_title.font.color.rgb = RGBColor(0xF8, 0xFA, 0xFC)
@@ -508,7 +508,7 @@ def build_docx(out_path: str, synth: dict, real: dict, arch_png: str) -> int:
     _docx_bullet(doc, "Why Existing Tools Miss Rural India:", "Fixed ANPR/radar speed cameras cost INR 10-15 Lakh, struggle in night glare/rain, and do not exist on untolled rural roads. Luxury OEM ADAS costs INR 2.5L+. Bare smartphone cameras physically hit a visible-light photon wall on matte-black clothing in zero light.")
 
     _docx_heading(doc, "2. Proposed Solution: Honest Two-Tier Architecture", space_before=10)
-    _docx_para(doc, "VIRAM explicitly separates what works today at zero hardware cost from its optical hardware roadmap:")
+    _docx_para(doc, "NIVIS explicitly separates what works today at zero hardware cost from its optical hardware roadmap:")
     _docx_table(
         doc,
         ["Layer / Tier", "Status & Est. Cost", "Core Capability", "Primary Users"],
@@ -542,7 +542,7 @@ def build_docx(out_path: str, synth: dict, real: dict, arch_png: str) -> int:
     doc.add_picture(arch_png, width=Inches(7.25))
     _docx_para(
         doc,
-        "Figure 1: End-to-end VIRAM pipeline showing on-device Airplane-Mode processing (top) and the hardened, consent-gated "
+        "Figure 1: End-to-end NIVIS pipeline showing on-device Airplane-Mode processing (top) and the hardened, consent-gated "
         "CoERS Sanjaya backend with spatial-temporal deduplication and two-pass consensus tagging (bottom).",
         size=7.6, color=(0x64, 0x74, 0x8B), space_after=6,
     )
@@ -559,10 +559,10 @@ def build_docx(out_path: str, synth: dict, real: dict, arch_png: str) -> int:
         ["Component", "Module Path(s)", "Implemented Capabilities"],
         [
             ["Physics & Safety Engine", "engine/speed_physics.py", "IRC:73/SP:84 stopping distance (car, heavy_truck_bus, two_wheeler; dry, light_rain, heavy_rain, dense_fog), analytical V_vis, curve speed, posted clamping, floor_to_5_kmh, UNASSESSABLE gates, GlareRecoveryAndHysteresis."],
-            ["Vision Engine", "engine/vision_physics.py\nstatic/js/viram_engine.js", "Occlusion/blur gate, wiper-sweep masking, vertical pitch stabilization, 3-frame stacking, box-filter veiling-glare subtraction, 1D horizontal local-beam normalization, looming TTC. Python & JS algorithm parity."],
+            ["Vision Engine", "engine/vision_physics.py\nstatic/js/nivis_engine.js", "Occlusion/blur gate, wiper-sweep masking, vertical pitch stabilization, 3-frame stacking, box-filter veiling-glare subtraction, 1D horizontal local-beam normalization, looming TTC. Python & JS algorithm parity."],
             ["Offline Mobile PWA", "static/index.html, sw.js,\nstatic/js/app_ui.js, audio/", "480x270 on-device canvas loop, Horizon Y-offset slider (35-65%), live camera / MP4 upload, 4 synthesized offline WAV cues, pitch-black red Night Cockpit HUD, Leaflet + inline offline SVG Odisha corridor map."],
             ["Hardened HTTP Server", "app.py", "X-Content-Type-Options: nosniff, X-Frame-Options: DENY, tuned CSP, Host/Origin DNS-rebinding & CSRF defense, BoundedThreadingHTTPServer (503), _DeadlineReader (408), strict POST framing (400/413/415/501), per-IP rate limiting on POST /api/sanjaya/log (429 + Retry-After)."],
-            ["Sanjaya Audit & Consensus", "engine/sanjaya_audit.py\nsample_data/viram_odisha_sanjaya.geojson", "Strict provenance labels, affirmative gps_consent=true, 3-dp coarsening, idempotency_key dedup, revocation tombstones (409), 200 m / 60 s Haversine dedup, two-pass consensus (Single-Pass vs Confirmed Blackspot) with demotion on revoke."],
+            ["Sanjaya Audit & Consensus", "engine/sanjaya_audit.py\nsample_data/nivis_odisha_sanjaya.geojson", "Strict provenance labels, affirmative gps_consent=true, 3-dp coarsening, idempotency_key dedup, revocation tombstones (409), 200 m / 60 s Haversine dedup, two-pass consensus (Single-Pass vs Confirmed Blackspot) with demotion on revoke."],
             ["Verification & Packaging", "scripts/, tests/", "benchmark_failures.py, evaluate_real_video.py, generate_audio_cues.py, package_submission.py, and 13 passing automated unittest unit + HTTP integration tests."],
         ],
         [1.45, 1.95, 3.90],
@@ -739,7 +739,7 @@ def build_docx(out_path: str, synth: dict, real: dict, arch_png: str) -> int:
     _docx_heading(doc, "9. Honest Limitations, Observed Failure Cases & Mitigation Plan", space_before=4)
     _docx_para(
         doc,
-        "Running the unmodified VIRAM engine against real IDD-AW Indian road frames exposed concrete calibration "
+        "Running the unmodified NIVIS engine against real IDD-AW Indian road frames exposed concrete calibration "
         "and dataset gaps. Rather than tuning away these results, they are documented transparently to guide field engineering.",
         size=8.6,
     )
@@ -783,7 +783,7 @@ def build_docx(out_path: str, synth: dict, real: dict, arch_png: str) -> int:
     )
 
     _docx_heading(doc, "Physical, Optical, and Platform Boundaries", space_before=10)
-    _docx_bullet(doc, "Tier-1 Visible Photon Wall:", "Bare smartphone cameras cannot reliably detect matte-black cotton clothing beyond ~28 m in pitch darkness (~96.5% visible absorption). VIRAM defaults conservatively to OHI safe-speed capping instead of fabricating vision.")
+    _docx_bullet(doc, "Tier-1 Visible Photon Wall:", "Bare smartphone cameras cannot reliably detect matte-black cotton clothing beyond ~28 m in pitch darkness (~96.5% visible absorption). NIVIS defaults conservatively to OHI safe-speed capping instead of fabricating vision.")
     _docx_bullet(doc, "Tier-2 850 nm Material & Lamp Limits:", "Realistic low-cost emitter envelope is 35-55 m. Carbon-black materials (rubber tires, wet asphalt) absorb strongly even at 850 nm. Older tungsten Halogen headlamps emit ~46% relative 850 nm IR, reducing spectral separation. Monsoon rain and fog scatter 850 nm light.")
     _docx_bullet(doc, "Eye Safety (IEC 62471 Class 1):", "Because 850 nm lies in the human retinal hazard band with no blink/aversion reflex, the exterior bumper emitter must use beam-divergence optics and strict power capping for Class 1 compliance.")
     _docx_bullet(doc, "Android USB-C UVC Reality:", "Desktop Chrome and Android 14+ Camera2-UVC devices expose external UVC cameras via getUserMedia; older budget Android Go phones require a lightweight native libuvc bridge.")
@@ -806,7 +806,7 @@ def build_docx(out_path: str, synth: dict, real: dict, arch_png: str) -> int:
     _docx_heading(doc, "10. Deployment Feasibility & Indicative Pilot Economics", space_before=4)
     _docx_para(
         doc,
-        "VIRAM requires zero roadside civil works, zero toll plazas, zero cellular data while driving, and zero GPU servers. "
+        "NIVIS requires zero roadside civil works, zero toll plazas, zero cellular data while driving, and zero GPU servers. "
         "Below is an illustrative 50-vehicle pilot estimate using the hardware BOM from hardware/NIR_850nm_Pod_Spec.md "
         "(no field deployment or hardware purchase is claimed yet).",
         size=8.6,
@@ -831,8 +831,8 @@ def build_docx(out_path: str, synth: dict, real: dict, arch_png: str) -> int:
         ["Contributor", "Verified Repository Contributions"],
         [
             ["Shivansh Sahni\n(VIT Bhopal University)", "Project Lead & Systems Architect. Initial architecture, IRC:73/SP:84 physics (engine/speed_physics.py), vision engine (engine/vision_physics.py), offline Mobile PWA (static/), Odisha CoERS Sanjaya audit & Tier-2 spec (engine/sanjaya_audit.py, hardware/), and PR #3 security/concurrency follow-up fixes (14788d1)."],
-            ["Vaishnavi Mishra", "Data provenance hardening and PWA lifecycle cleanup (PR #1, 33aa71d); logging security, GPS consent gate, 3-dp coordinate coarsening, idempotency deduplication, and revocation tombstones (PR #2, 9b7310a); security review hardening (PR #3, 249aa10)."],
-            ["namrathagowda0405", "Backend hardening milestone (HTTP security headers, sliding-window rate limiting, 200 m / 60 s spatial-temporal deduplication, two-pass consensus tagging, automated unittest suite); script reorganization and IDD-AW real-world benchmarking; VIRAM rebrand, documentation, open-source governance files, and submission packaging script."],
+            ["Vaishnavi Mishra", "Data provenance hardening and PWA lifecycle cleanup (PR #1, 33aa71d); logging security, GPS consent gate, 3-dp coordinate coarsening, idempotency deduplication, and revocation tombstones (PR #2, 9b7310a); security review hardening (PR #3, 249aa10); Field Instrument UI/mobile UX, OLED Night HUD, adaptive FPS & JS regression suite (PR #6)."],
+            ["namrathagowda0405", "Backend hardening milestone (HTTP security headers, sliding-window rate limiting, 200 m / 60 s spatial-temporal deduplication, two-pass consensus tagging, automated unittest suite); script reorganization and IDD-AW real-world benchmarking; documentation, open-source governance files, and submission packaging script (PR #4 & PR #5)."],
         ],
         [1.90, 5.40],
         font_size=7.8,
@@ -843,7 +843,7 @@ def build_docx(out_path: str, synth: dict, real: dict, arch_png: str) -> int:
     _docx_bullet(doc, "Real-World Dataset:", "IDD-AW (India Driving Dataset - Adverse Weather), Shaik et al., WACV 2024, idd-aw-research-license (https://iddaw.github.io/). Evaluated via ungated mirror Furqan7007/IDDAW_OFFICIAL (val split, 157 frames). Raw dataset PNGs are excluded from this repo; only aggregate metrics and 4 proof PNGs (<300 KB each) are included.")
     _docx_bullet(doc, "Standards & Data:", "MoRTH Road Accidents in India 2024/2025; IRC:73 & IRC:SP:84; IEC 62471 Class 1; Holladay-Stiles veiling luminance model; OpenStreetMap / CARTO Dark tiles & Leaflet.js (BSD-2-Clause).")
     _docx_bullet(doc, "Software Stack:", "Python stdlib (http.server, concurrent.futures, threading, unittest, wave), NumPy, SciPy, Pillow, Matplotlib. Offline audio cues generated in-repo via scripts/generate_audio_cues.py.")
-    _docx_bullet(doc, "Naming Note:", "VIRAM was formerly named NIVIS. Earlier generated benchmark JSONs/PNGs in results/ are preserved unmodified for reproducibility.")
+    _docx_bullet(doc, "Repository:", "https://github.com/shivansh189/nivis (all synthetic and real IDD-AW benchmark artifacts in results/ are reproducible from scripts/).")
 
     _docx_heading(doc, "13. Reproduce From Source", space_before=10)
     code_box = doc.add_table(rows=1, cols=1)
@@ -955,7 +955,7 @@ def _ppt_header(slide, tag: str, title: str, slide_num: int):
     fl.fill.solid()
     fl.fill.fore_color.rgb = BORDER
     fl.line.fill.background()
-    _ppt_text(slide, 0.55, 7.08, 9.5, 0.30, "VIRAM | Night Infrared Visibility & IRC Speed | Track 1: Safer Speeds on Rural Roads & Highways", size=8.5, color=TEXT_MUTED)
+    _ppt_text(slide, 0.55, 7.08, 9.5, 0.30, "NIVIS | Night Infrared Visibility & IRC Speed | Track 1: Safer Speeds on Rural Roads & Highways", size=8.5, color=TEXT_MUTED)
     _ppt_text(slide, 11.2, 7.08, 1.58, 0.30, f"Slide {slide_num} / 9", size=8.5, color=TEXT_MUTED, align=PP_ALIGN.RIGHT)
 
 
@@ -1027,7 +1027,7 @@ def build_pptx(out_path: str, synth: dict, real: dict, arch_png: str, spec_png: 
     pill.adjustments[0] = 0.5
     _ppt_text(s1, 0.85, 0.89, 6.6, 0.30, "ROAD SAFETY INNOVATION CHALLENGE 2027  |  CoERS IIT MADRAS x PanIIT ODISHA", size=10, color=AMBER, bold=True, align=PP_ALIGN.CENTER, valign=MSO_ANCHOR.MIDDLE)
 
-    _ppt_text(s1, 0.70, 1.55, 11.8, 1.05, "VIRAM", size=58, color=TEXT_MAIN, bold=True)
+    _ppt_text(s1, 0.70, 1.55, 11.8, 1.05, "NIVIS", size=58, color=TEXT_MAIN, bold=True)
     _ppt_text(s1, 0.70, 2.58, 11.8, 0.50, "Night Infrared Visibility & IRC Speed", size=24, color=AMBER, bold=True)
     _ppt_text(
         s1, 0.70, 3.16, 10.6, 0.85,
@@ -1070,7 +1070,7 @@ def build_pptx(out_path: str, synth: dict, real: dict, arch_png: str, spec_png: 
         [
             ["Fixed ANPR / Radar Camera", "INR 10-15L", "No (Expressways only)", "Struggles in night glare/rain", "Passive fine weeks later"],
             ["Luxury Car ADAS / Thermal", "INR 2.5L+", "Limited (Western lanes)", "Thermal works; unaffordable", "No rural OHI GeoJSON audit"],
-            ["VIRAM (Tier-1 PoC / Tier-2 Roadmap)", "INR 0 / 1,500", "Yes (Airplane Mode)", "Honest OHI (T1) / 35-55 m NIR (T2)", "Clamped HUD + WAV + Sanjaya"],
+            ["NIVIS (Tier-1 PoC / Tier-2 Roadmap)", "INR 0 / 1,500", "Yes (Airplane Mode)", "Honest OHI (T1) / 35-55 m NIR (T2)", "Clamped HUD + WAV + Sanjaya"],
         ],
         [3.10, 1.55, 2.25, 2.65, 2.68],
         font_size=10.5,
@@ -1099,11 +1099,11 @@ def build_pptx(out_path: str, synth: dict, real: dict, arch_png: str, spec_png: 
     _ppt_rect(s4, 0.55, 1.40, 5.95, 5.28, fill_rgb=PANEL_BG, line_rgb=CYAN, line_pt=1.2)
     _ppt_text(s4, 0.80, 1.60, 5.45, 0.35, "Tier-1 Offline Mobile PWA (static/)", size=14.5, color=CYAN, bold=True)
     _ppt_bullets(s4, 0.80, 2.08, 5.45, 4.35, [
-        ("Zero-Hardware Ready:", "Runs on any budget Android phone browser via Airplane-Mode service worker (sw.js, viram-v1)."),
+        ("Zero-Hardware Ready:", "Runs on any budget Android phone browser via Airplane-Mode service worker (sw.js, nivis-v1)."),
         ("Horizon Y-Offset Slider:", "35-65% live lane-trapezoid alignment for any windshield mount angle or uploaded .mp4."),
         ("Offline Web Audio & HUD:", "4 synthesized WAV cues (caution, slow_50, slow_30, glare_unassessable) + scotopic-safe red Night Cockpit."),
         ("Offline Odisha Audit Map:", "6 reference NH-16/SH/MDR corridors with Leaflet tiles online + automatic inline SVG fallback offline."),
-        ("Python/JS Parity:", "Identical 1D horizontal local-beam normalization in engine/vision_physics.py and static/js/viram_engine.js."),
+        ("Python/JS Parity:", "Identical 1D horizontal local-beam normalization in engine/vision_physics.py and static/js/nivis_engine.js."),
     ], size=11.0, space_after=10)
 
     _ppt_rect(s4, 6.83, 1.40, 5.95, 5.28, fill_rgb=PANEL_BG, line_rgb=AMBER, line_pt=1.2)
@@ -1272,8 +1272,8 @@ def build_pptx(out_path: str, synth: dict, real: dict, arch_png: str, spec_png: 
     _ppt_text(s9, 4.94, 1.60, 3.44, 0.35, "Verified Contributors", size=14, color=AMBER, bold=True)
     _ppt_bullets(s9, 4.94, 2.04, 3.44, 4.40, [
         ("Shivansh Sahni:", "Project Lead & Architect (VIT Bhopal). Physics, vision engine, offline PWA, Sanjaya audit, Tier-2 spec, PR #3 follow-up (14788d1)."),
-        ("Vaishnavi Mishra:", "Data provenance & PWA cleanup (PR #1); logging security, consent, coarsening, idempotency & revoke (PR #2); review fixes (PR #3)."),
-        ("namrathagowda0405:", "Security headers, rate limiting, 200 m / 60 s dedup, two-pass consensus, unittest suite, IDD-AW benchmark, VIRAM rebrand, docs & packaging."),
+        ("Vaishnavi Mishra:", "Data provenance & PWA cleanup (PR #1); logging security, consent, coarsening & revoke (PR #2-#3); Field Instrument UI, OLED Night HUD & JS test suite (PR #6)."),
+        ("namrathagowda0405:", "Security headers, rate limiting, 200 m / 60 s dedup, two-pass consensus, unittest suite, IDD-AW benchmark, docs & packaging (PR #4-#5)."),
     ], size=10.3, space_after=12)
 
     _ppt_rect(s9, 8.87, 1.40, 3.91, 5.28, fill_rgb=PANEL_BG, line_rgb=GREEN, line_pt=1.2)
@@ -1282,7 +1282,7 @@ def build_pptx(out_path: str, synth: dict, real: dict, arch_png: str, spec_png: 
         ("Dataset:", "IDD-AW (Shaik et al., WACV 2024; idd-aw-research-license). 157 val frames evaluated; raw PNGs excluded."),
         ("Standards & Data:", "MoRTH 2024/2025, IRC:73, IRC:SP:84, IEC 62471 Class 1, Holladay-Stiles model."),
         ("Maps & Stack:", "OpenStreetMap / CARTO Dark, Leaflet.js (BSD-2), NumPy, SciPy, Pillow, Matplotlib, Python stdlib."),
-        ("License:", "MIT License (LICENSE) + full citations in ATTRIBUTION.md. Previously named NIVIS."),
+        ("License & Repo:", "MIT License (LICENSE) + full citations in ATTRIBUTION.md. Source: github.com/shivansh189/nivis."),
     ], size=10.3, space_after=10)
 
     prs.save(out_path)
@@ -1382,7 +1382,7 @@ def build_source_zip(out_path: str, root_dir: str | None = None) -> tuple[int, l
             safe_abs = _validate_repo_regular_file(rel, base_dir)
             if safe_abs is None:
                 continue
-            zf.write(safe_abs, arcname=f"VIRAM_Source_Code/{rel}")
+            zf.write(safe_abs, arcname=f"NIVIS_Source_Code/{rel}")
             written.append(rel)
     return len(written), written
 
@@ -1392,11 +1392,11 @@ def build_source_zip(out_path: str, root_dir: str | None = None) -> tuple[int, l
 # ---------------------------------------------------------------------------
 
 def main():
-    parser = argparse.ArgumentParser(description="Package the final VIRAM submission bundle.")
+    parser = argparse.ArgumentParser(description="Package the final NIVIS submission bundle.")
     parser.add_argument(
         "--demo-video",
         default=None,
-        help="Path to the verified VIRAM demo .mp4 video supplied by Person 1.",
+        help="Path to the verified NIVIS demo .mp4 video supplied by Person 1.",
     )
     parser.add_argument(
         "--out-dir",
@@ -1439,7 +1439,7 @@ def main():
 
     present = sorted(os.listdir(out_dir))
     print("=" * 78)
-    print(" VIRAM SUBMISSION BUNDLE SUMMARY")
+    print(" NIVIS SUBMISSION BUNDLE SUMMARY")
     print("=" * 78)
     print(f"  Output dir : {out_dir}")
     print(f"  1. {DOCX_NAME:<28} {os.path.getsize(docx_path) / 1024:>8.1f} KB  (structured pages: {est_pages})")

@@ -150,7 +150,7 @@ def compute_safe_speed_kmh(
 ) -> tuple[float, float, Optional[float], bool]:
     """
     Computes V_advisory = min(V_visibility, V_curve, V_posted), ignoring None.
-    VIRAM never recommends a speed above posted_speed_limit_kmh.
+    NIVIS never recommends a speed above posted_speed_limit_kmh.
     Returns: (v_advisory, v_visibility, v_curve, clamped_by_posted)
     """
     v_vis = compute_visibility_speed_kmh(visible_distance_m, vehicle_class, weather, grade_fraction)

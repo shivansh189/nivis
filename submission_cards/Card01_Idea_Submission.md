@@ -1,4 +1,4 @@
-# Card 01: Idea Submission - VIRAM (Night Infrared Visibility & IRC Speed)
+# Card 01: Idea Submission - NIVIS (Night Infrared Visibility & IRC Speed)
 **Road Safety Innovation Challenge & Hackathon 2027 (CoERS, IIT Madras | PanIIT Odisha Summit 2027)**
 
 ---
@@ -20,7 +20,7 @@ On dark rural Indian highways, drivers routinely travel at **75-90 km/h** even w
 ---
 
 ### 4. Proposed Solution
-**VIRAM** is a **100% Airplane-Mode offline Mobile Progressive Web App (PWA)** running today on any existing **INR 6,000 budget Android phone** clipped to an INR 150 windshield mount (**Tier-1 Working PoC Today**), paired with a **Validated Optical Extension / Hardware Roadmap (+INR 1,500 External-Emitter 850 nm NIR Pod)**:
+**NIVIS** is a **100% Airplane-Mode offline Mobile Progressive Web App (PWA)** running today on any existing **INR 6,000 budget Android phone** clipped to an INR 150 windshield mount (**Tier-1 Working PoC Today**), paired with a **Validated Optical Extension / Hardware Roadmap (+INR 1,500 External-Emitter 850 nm NIR Pod)**:
 1. **Clamped Visibility-Bounded Safe Speed (`V_advisory = min(V_vis, V_curve, V_posted)`):** Computes live IRC:73/SP:84 dry/wet braking distance (`d_stop`) vs. camera-measured visibility (`D_vis`), never recommending above posted statutory village/highway limits, floored conservatively to the nearest 5 km/h on a pitch-black/red Night Cockpit HUD with precached offline WAV audio cues.
 2. **Fail-Safe Self-Aware Night Vision & Tier-2 850 nm Roadmap:** Runs 1D local-beam normalization, veiling-glare subtraction, 3-frame temporal stacking, wiper rejection, asymmetric human glare recovery (`tau = 2.5 s`), and an `UNASSESSABLE` fail-safe gate (lens occlusion, severe blur, or stale/inaccurate GPS). The Tier-2 external IP65 bumper/grille 850 nm NIR emitter (35-55 m realistic reach, IEC 62471 Class 1 capped) blocks >95% of 6000K White LED glare and illuminates dyed black cotton clothing.
 3. **Crowdsourced NHAI / PWD / CoERS *Sanjaya* Night-Audit Layer:** Logs 2 KB offline GPS pings of severe glare and `OHI > 1.15` zones and syncs over Wi-Fi/4G to export a **Sanjaya-compatible GeoJSON** (with an inline offline SVG corridor fallback map).
@@ -28,7 +28,7 @@ On dark rural Indian highways, drivers routinely travel at **75-90 km/h** even w
 ---
 
 ### 5. Novelty
-Unlike static daytime speed signboards, daytime ANPR speed cameras, or INR 2.5L OEM ADAS trained on Western lanes, **VIRAM introduces three interconnected innovations**:
+Unlike static daytime speed signboards, daytime ANPR speed cameras, or INR 2.5L OEM ADAS trained on Western lanes, **NIVIS introduces three interconnected innovations**:
 1. **Physics-Coupled Clamped Safe Speed (`OHI`) + Explicit `UNASSESSABLE` Fail-Safe:** Replaces fixed daytime speed rules with live visibility-and-friction braking physics clamped to statutory village limits (`V_advisory = min(V_vis, V_curve, V_posted)`), explicitly suppressing speed advice when camera optics or GPS degrade instead of failing silently.
 2. **External-Emitter `850 nm` Spectral-Split Optical Roadmap (INR 1,500):** Exploits the spectral separation between modern **6000K White LEDs (<3% emission at 850 nm)** and **dyed black cotton clothing (45-80% reflectance at 850 nm)** using an exterior IP65 bumper/grille emitter to eliminate windshield backscatter.
 3. **Dual-Use Driver Shield + Free National Night-Audit Infrastructure:** Converts overnight State Transport buses (OSRTC), cabs, and highway patrols into zero-cost rural night-visibility auditors feeding directly into **CoERS IIT Madras's *Sanjaya* GIS workflow**.

@@ -9,17 +9,17 @@ const vm = require("vm");
 const repoRoot = path.resolve(__dirname, "..");
 const readRepoFile = (relPath) => fs.readFileSync(path.join(repoRoot, relPath), "utf8");
 
-const engineSrcRaw = readRepoFile("static/js/viram_engine.js");
+const engineSrcRaw = readRepoFile("static/js/nivis_engine.js");
 const appUiSrcRaw = readRepoFile("static/js/app_ui.js");
 const swSrc = readRepoFile("static/sw.js");
 const cssSrc = readRepoFile("static/css/styles.css");
 
-const EXPECTED_SW_CACHE = "viram-v6-sourcery-fixes";
+const EXPECTED_SW_CACHE = "nivis-v7-rebrand";
 
 // 0. Unsafe DOM sink scan
 for (const [name, src] of [
   ["static/js/app_ui.js", appUiSrcRaw],
-  ["static/js/viram_engine.js", engineSrcRaw],
+  ["static/js/nivis_engine.js", engineSrcRaw],
   ["static/sw.js", swSrc],
 ]) {
   const hits = src
@@ -225,7 +225,7 @@ function makeAppContext(opts = {}) {
     "hiddenVideo",
     "srcCanvas",
     "baseCanvas",
-    "viramCanvas",
+    "nivisCanvas",
     "btnLogSanjaya",
     "btnSim",
     "btnCamera",
@@ -361,7 +361,7 @@ function makeAppContext(opts = {}) {
   };
   sandbox.window = sandbox;
   vm.createContext(sandbox);
-  vm.runInContext(engineSrc, sandbox, { filename: "viram_engine.js" });
+  vm.runInContext(engineSrc, sandbox, { filename: "nivis_engine.js" });
   vm.runInContext(appUiSrc, sandbox, { filename: "app_ui.js" });
   vm.runInContext("cancelScheduledLoop()", sandbox);
 
@@ -655,18 +655,18 @@ const flush = async () => {
     app.setNowPerf(1000);
     app.eval("tick();");
     assert.strictEqual(app.eval("processor.persistCount"), 1);
-    assert.strictEqual(app.eval("latestMetrics.out.viram.detected"), false);
+    assert.strictEqual(app.eval("latestMetrics.out.nivis.detected"), false);
     assert.strictEqual(app.eval("currentTargetFps"), 15);
     app.setNowPerf(1067);
     app.eval("tick();");
     assert.strictEqual(app.eval("processor.persistCount"), 2);
-    assert.strictEqual(app.eval("latestMetrics.out.viram.detected"), true);
+    assert.strictEqual(app.eval("latestMetrics.out.nivis.detected"), true);
     assert.strictEqual(app.eval("currentTargetFps"), 15);
     const fpsIdle = app.eval(
-      'computeTargetFps({ speedKmh: 0, occluded: false, metrics: { out: { unassessable: false, glareIndex: 0.02, viram: { detected: false } }, physics: { riskLevel: "SAFE", visionStatus: "OK", ohi: 0.3 } }, persistPending: false })'
+      'computeTargetFps({ speedKmh: 0, occluded: false, metrics: { out: { unassessable: false, glareIndex: 0.02, nivis: { detected: false } }, physics: { riskLevel: "SAFE", visionStatus: "OK", ohi: 0.3 } }, persistPending: false })'
     );
     const fpsPend = app.eval(
-      'computeTargetFps({ speedKmh: 0, occluded: false, metrics: { out: { unassessable: false, glareIndex: 0.02, viram: { detected: false } }, physics: { riskLevel: "SAFE", visionStatus: "OK", ohi: 0.3 } }, persistPending: true })'
+      'computeTargetFps({ speedKmh: 0, occluded: false, metrics: { out: { unassessable: false, glareIndex: 0.02, nivis: { detected: false } }, physics: { riskLevel: "SAFE", visionStatus: "OK", ohi: 0.3 } }, persistPending: true })'
     );
     assert.strictEqual(fpsIdle, 2);
     assert.strictEqual(fpsPend, 15);
@@ -674,7 +674,7 @@ const flush = async () => {
     const ectx = { performance: { now: () => 1000 }, Math, Float32Array, Uint8ClampedArray, Uint8Array, Array, Object, Number, String, Boolean, RangeError };
     vm.createContext(ectx);
     vm.runInContext(engineSrc, ectx);
-    const proc = vm.runInContext("new OnDeviceViramProcessor()", ectx);
+    const proc = vm.runInContext("new OnDeviceNivisProcessor()", ectx);
     proc.persistCount = 1;
     proc.prevWidthPx = 42;
     proc.processFrame(makeFrameBytes(480, 270, "weak"), { sensorTier: "tier1_phone_rgb", weather: "heavy_rain", fps: 15, horizonFrac: 0.48, width: 480, height: 270 });
@@ -812,7 +812,7 @@ const flush = async () => {
 
     // Service worker lifecycle & isolation
     const listeners = {};
-    const cacheStore = new Map([["viram-v5-perf-lifecycle", {}], ["other-app-v1", {}]]);
+    const cacheStore = new Map([["nivis-v6-perf-lifecycle", {}], ["other-app-v1", {}]]);
     let failAddAll = true;
     const swCtx = {
       URL,
@@ -850,7 +850,7 @@ const flush = async () => {
     vm.createContext(swCtx);
     vm.runInContext(swSrc, swCtx);
     assert.strictEqual(vm.runInContext("CACHE_NAME", swCtx), EXPECTED_SW_CACHE);
-    assert.strictEqual(vm.runInContext("CACHE_PREFIX", swCtx), "viram-");
+    assert.strictEqual(vm.runInContext("CACHE_PREFIX", swCtx), "nivis-");
     let rej = false;
     let p;
     listeners.install({ waitUntil: (pr) => { p = pr; } });
@@ -865,7 +865,7 @@ const flush = async () => {
     await p;
     listeners.activate({ waitUntil: (pr) => { p = pr; } });
     await p;
-    assert.strictEqual(cacheStore.has("viram-v5-perf-lifecycle"), false);
+    assert.strictEqual(cacheStore.has("nivis-v6-perf-lifecycle"), false);
     assert.strictEqual(cacheStore.has("other-app-v1"), true);
     assert.strictEqual(cacheStore.has(EXPECTED_SW_CACHE), true);
     let apiIntercept = false;
@@ -879,7 +879,7 @@ const flush = async () => {
     const ectx = { performance: { now: () => 1000 }, Math, Float32Array, Uint8ClampedArray, Uint8Array, Array, Object, Number, String, Boolean, RangeError };
     vm.createContext(ectx);
     vm.runInContext(engineSrc, ectx);
-    const proc = vm.runInContext("new OnDeviceViramProcessor()", ectx);
+    const proc = vm.runInContext("new OnDeviceNivisProcessor()", ectx);
     const d480 = makeFrameBytes(480, 270, "daytime");
     proc.processFrame(d480, { sensorTier: "tier1_phone_rgb", weather: "dry", fps: 15, horizonFrac: 0.48, width: 480, height: 270 });
     const cRef = proc.curr;

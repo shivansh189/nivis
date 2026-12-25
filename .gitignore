@@ -31,7 +31,13 @@ Thumbs.db
 # Archives, submission bundle & temporary benchmark files
 *.zip
 submission_bundle/
+demo_output/
 results/.*.tmp*
+
+# Downloaded model weights & raw datasets
+*.onnx
+*.bin
+sample_data/real_iddaw_sample/
 
 # Raw downloaded or recorded videos (do not commit large binaries)
 sample_data/*.mp4

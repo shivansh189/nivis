@@ -1,6 +1,6 @@
-# Contributing to VIRAM
+# Contributing to NIVIS
 
-Thank you for contributing to **VIRAM** (Visibility-Bounded IRC Safe Speed, Offline Rural Night Shield, and CoERS *Sanjaya* Night-Audit Platform).
+Thank you for contributing to **NIVIS** (Visibility-Bounded IRC Safe Speed, Offline Rural Night Shield, and CoERS *Sanjaya* Night-Audit Platform).
 
 ## 1. Fork and Branch Workflow
 
@@ -57,18 +57,16 @@ Before submitting a PR, verify that your changes preserve:
 - Document real failure cases transparently instead of tuning away honest limits.
 - Do not commit large raw videos or restricted dataset dumps to git.
 
-## 6. Environment Variable Migration Note
+## 6. Server Configuration Environment Variables
 
-As part of the rebrand from `NIVIS` to `VIRAM`, server environment variables were renamed:
-
-- `NIVIS_ALLOWED_HOSTS` -> `VIRAM_ALLOWED_HOSTS`
-- `NIVIS_EXTERNAL_SCHEME` -> `VIRAM_EXTERNAL_SCHEME`
-- `NIVIS_TRUST_PROXY` -> `VIRAM_TRUST_PROXY`
+- `NIVIS_ALLOWED_HOSTS` (comma-separated extra allowed `Host` authorities)
+- `NIVIS_EXTERNAL_SCHEME` (`http` or `https` for strict Origin checks)
+- `NIVIS_TRUST_PROXY` (set `1` to honor `X-Forwarded-Proto` and `X-Forwarded-For`)
 
 ## 7. Pull Request Checklist
 
 - [ ] Focused diff with clear explanation of what changed and why.
-- [ ] `python -m unittest discover -s tests -v` passes.
+- [ ] `python -m unittest discover -s tests -v` and `node tests/test_ui_lifecycle.js` pass.
 - [ ] No secrets, large binaries, `__pycache__`, or temporary files committed.
 - [ ] Docs updated if CLI flags, API routes, or env vars changed.
 - [ ] Attribution preserved for any external data or references.

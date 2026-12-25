@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#101B1B" />
   <link rel="manifest" href="/manifest.json" />
   <link rel="icon" href="/icon.svg" type="image/svg+xml" />
-  <title>VIRAM - Night Infrared Visibility &amp; IRC Speed</title>
+  <title>NIVIS - Night Infrared Visibility &amp; IRC Speed</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <link rel="stylesheet" href="/css/styles.css" />
 </head>
@@ -14,7 +14,7 @@
   <header class="app-header">
     <div class="brand">
       <div class="brand-row">
-        <h1>VIRAM</h1>
+        <h1>NIVIS</h1>
         <span id="sourceModePill" class="pill prov-demo">SIMULATED DEMO</span>
         <span id="assessPill" class="pill safe">ASSESSABLE</span>
       </div>
@@ -92,10 +92,10 @@
           </div>
           <div class="video-box video-box-proc">
             <div class="video-header">
-              <span id="viramTitle">RIGHT: VIRAM Tier-1 (480x270 1D Parity + Veil Subtraction)</span>
-              <span id="viramStatus" class="pill safe">Active</span>
+              <span id="nivisTitle">RIGHT: NIVIS Tier-1 (480x270 1D Parity + Veil Subtraction)</span>
+              <span id="nivisStatus" class="pill safe">Active</span>
             </div>
-            <canvas id="canvasViram" width="480" height="270"></canvas>
+            <canvas id="canvasNivis" width="480" height="270"></canvas>
           </div>
         </div>
       </div>
@@ -116,7 +116,7 @@
         </div>
       </div>
 
-      <!-- BAND 4: PROGRESSIVE DISCLOSURE — CALIBRATION & PARAMETERS -->
+      <!-- BAND 4: PROGRESSIVE DISCLOSURE - CALIBRATION & PARAMETERS -->
       <details id="calibrationDrawer" class="disclosure">
         <summary class="disclosure-summary">
           <span>Controls &amp; Calibration</span>
@@ -199,7 +199,7 @@
         </div>
       </details>
 
-      <!-- BAND 5: PROGRESSIVE DISCLOSURE — EXPLICIT CONSENT & LOG SPOT -->
+      <!-- BAND 5: PROGRESSIVE DISCLOSURE - EXPLICIT CONSENT & LOG SPOT -->
       <details id="logSpotDrawer" class="disclosure">
         <summary class="disclosure-summary">
           <span>Log Observation → Sanjaya</span>
@@ -218,7 +218,7 @@
       </details>
 
       <p class="provenance-footnote">
-        Live UI outputs come from the on-device JS engine (parametric <code>D_vis</code>, modelled — not calibrated field ranging). Deterministic Python benchmark outputs are shown separately on the <strong>Tests</strong> tab.
+        Live UI outputs come from the on-device JS engine (parametric <code>D_vis</code>, modelled, not calibrated field ranging). Deterministic Python benchmark outputs are shown separately on the <strong>Tests</strong> tab.
       </p>
 
       <video id="hiddenVideo" playsinline muted loop style="display:none;"></video>
@@ -241,7 +241,7 @@
         <div id="sanjayaMap"></div>
         <div id="offlineMapWrap" style="display:none;">
           <div class="offline-map-head">
-            <strong class="offline-title">Offline Odisha Corridor Map (Airplane-Mode Fallback — Click Any Hotspot)</strong>
+            <strong class="offline-title">Offline Odisha Corridor Map (Airplane-Mode Fallback - Click Any Hotspot)</strong>
             <span id="offlineSelectedInfo" class="offline-info">Click a circular marker to inspect OHI and fix prescription.</span>
           </div>
           <svg id="offlineCorridorSvg" viewBox="0 0 820 340"></svg>
@@ -268,8 +268,51 @@
       </div>
     </section>
 
-    <!-- TAB 3: CONTROLLED SYNTHETIC PHYSICS STRESS-TEST (PYTHON ENGINE) -->
+    <!-- TAB 3: REAL INDIAN ROAD VERIFICATION & SYNTHETIC PHYSICS STRESS-TEST -->
     <section id="tab-bench" class="tab-panel">
+      <div class="panel">
+        <div class="panel-head">
+          <span>Real-World Indian Road Verification (IDD-AW, 157 Genuine Frames)</span>
+          <span id="realBenchPill" class="pill warn">Loading IDD-AW...</span>
+        </div>
+        <p class="panel-note">
+          Unmodified <code>tier1_phone_rgb</code> Python engine evaluated at <code>480x270</code> on 157 real Indian frames from <strong>IDD-AW</strong> (Shaik et al., WACV 2024). Assumed test speeds and limits are explicit inputs (IDD-AW has no GPS speed labels); real failure modes (overcast sky glare, roadside foliage) are reported honestly.
+        </p>
+        <div class="table-wrap" style="margin-top:8px;">
+          <table id="realBenchTable">
+            <thead>
+              <tr>
+                <th>IDD-AW Condition</th>
+                <th>Frames</th>
+                <th>Median / p95 CPU</th>
+                <th>Glare Active</th>
+                <th>Median D_vis / OHI</th>
+                <th>HUD Advisory (Assumed Speed)</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <div class="split-grid" style="margin-top:12px;">
+          <figure class="video-card" style="margin:0;">
+            <div class="video-card-head"><span>Real Indian Night (IDD-AW val/106)</span></div>
+            <img src="/assets/real_proof_frames/proof_night.png" alt="Real Indian Night IDD-AW Proof" class="responsive-img" />
+          </figure>
+          <figure class="video-card" style="margin:0;">
+            <div class="video-card-head"><span>Real Indian Rain (IDD-AW val/41)</span></div>
+            <img src="/assets/real_proof_frames/proof_rain.png" alt="Real Indian Rain IDD-AW Proof" class="responsive-img" />
+          </figure>
+          <figure class="video-card" style="margin:0;">
+            <div class="video-card-head"><span>Real Indian Dusk (IDD-AW val/149)</span></div>
+            <img src="/assets/real_proof_frames/proof_dusk.png" alt="Real Indian Dusk IDD-AW Proof" class="responsive-img" />
+          </figure>
+          <figure class="video-card" style="margin:0;">
+            <div class="video-card-head"><span>Real Indian Daytime Failure Case (IDD-AW val/91)</span></div>
+            <img src="/assets/real_proof_frames/proof_daytime.png" alt="Real Indian Daytime IDD-AW Honest Failure Proof" class="responsive-img" />
+          </figure>
+        </div>
+      </div>
+
       <div class="panel">
         <div class="panel-head">
           <span>Controlled Synthetic Physics Stress-Test (Python CLI Output)</span>
@@ -278,7 +321,7 @@
         <p class="panel-note">
           Deterministic Python outputs from <code>scripts/benchmark_failures.py</code> (<code>results/synthetic_stress_test.json</code>). Kept strictly separate from Tab 1's live JS engine: Scenario 1 reads <code>50.4 km/h</code> (HUD <code>50</code>, glare <code>0.060</code>) in Python vs. <code>~49.5 km/h</code> (HUD <code>45</code>, glare <code>~0.10</code>) in live JS due to renderer sampling differences.
         </p>
-        <img src="/assets/benchmark_charts.png" alt="VIRAM Controlled Synthetic Physics Stress-Test Charts" class="responsive-img" />
+        <img src="/assets/benchmark_charts.png" alt="NIVIS Controlled Synthetic Physics Stress-Test Charts" class="responsive-img" />
         <div class="table-wrap" style="margin-top:12px;">
           <table id="benchTable">
             <thead>
@@ -319,7 +362,7 @@
         <p class="panel-note note-warn">
           <strong>Honest Physical &amp; Platform Notes:</strong> (1) Carbon-black targets (rubber tires, wet asphalt) remain low-reflectance at 850 nm; older Halogen trucks still emit ~46% relative IR. (2) Because 850 nm lies in the human retinal hazard band (no blink reflex), the external emitter requires <strong>IEC 62471 Class 1</strong> beam-divergence and power capping. (3) Browser <code>getUserMedia</code> supports USB-C UVC cameras on desktop and Android 14+ Camera2-UVC devices; older Android Go phones require a lightweight native Android <code>libuvc</code> bridge.
         </p>
-        <img src="/assets/nir_pod_schematic.svg" alt="VIRAM Tier-2 850nm NIR Spectral-Split Schematic" class="responsive-img" />
+        <img src="/assets/nir_pod_schematic.svg" alt="NIVIS Tier-2 850nm NIR Spectral-Split Schematic" class="responsive-img" />
         <div class="table-wrap" style="margin-top:12px;">
           <table>
             <thead>
@@ -341,7 +384,7 @@
   <!-- SEPARATE OLED NIGHT COCKPIT HUD (true black + scotopic red) -->
   <div id="nightCockpit" role="dialog" aria-modal="true" aria-label="Night Cockpit HUD">
     <div class="hud-top">
-      <span id="hudTier">VIRAM NIGHT HUD · SCOTOPIC RED</span>
+      <span id="hudTier">NIVIS NIGHT HUD · SCOTOPIC RED</span>
       <button id="btnCloseCockpit" class="btn hud-exit">Exit HUD</button>
     </div>
     <div class="hud-center">

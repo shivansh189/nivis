@@ -1,4 +1,4 @@
-"""Focused automated tests for VIRAM backend hardening milestone.
+"""Focused automated tests for NIVIS backend hardening milestone.
 
 Covers:
   1. HTTP security headers (X-Content-Type-Options, X-Frame-Options, CSP)
@@ -167,7 +167,7 @@ class TestBackendHardeningHTTP(unittest.TestCase):
         self.limiter = app.SlidingWindowRateLimiter(max_requests=10, window_s=60.0)
         self.server = app.BoundedThreadingHTTPServer(
             ("127.0.0.1", 0),
-            app.ViramHandler,
+            app.NivisHandler,
             max_workers=4,
             max_pending=4,
             allowed_hosts=None,
@@ -242,7 +242,7 @@ class TestBackendHardeningHTTP(unittest.TestCase):
     def test_security_headers_on_503_overload(self):
         busy_server = app.BoundedThreadingHTTPServer(
             ("127.0.0.1", 0),
-            app.ViramHandler,
+            app.NivisHandler,
             max_workers=1,
             max_pending=0,
         )
@@ -288,7 +288,7 @@ class TestBackendHardeningHTTP(unittest.TestCase):
         tight_limiter = app.SlidingWindowRateLimiter(max_requests=1, window_s=60.0)
         self.server.log_rate_limiter = tight_limiter
 
-        with mock.patch.dict(os.environ, {"VIRAM_TRUST_PROXY": "0"}, clear=False):
+        with mock.patch.dict(os.environ, {"NIVIS_TRUST_PROXY": "0"}, clear=False):
             r1, _ = self._request("POST", "/api/sanjaya/log", _sim_payload("xff-1"), {"X-Forwarded-For": "1.2.3.4"})
             r2, _ = self._request("POST", "/api/sanjaya/log", _sim_payload("xff-2"), {"X-Forwarded-For": "5.6.7.8"})
         self.assertEqual(r1.status, 200)

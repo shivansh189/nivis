@@ -1,0 +1,38 @@
+name: NIVIS CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt -r requirements-dev.txt
+
+      - name: Run Python backend and packaging security tests
+        run: python -m unittest discover -s tests -v
+
+      - name: Run JavaScript UI lifecycle and PWA regression tests
+        run: node tests/test_ui_lifecycle.js
+
+      - name: Verify headless synthetic physics benchmark
+        run: python scripts/benchmark_failures.py

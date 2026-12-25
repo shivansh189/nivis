@@ -1,6 +1,6 @@
 <div align="center">
 
-# VIRAM: Night Infrared Visibility & IRC Speed
+# NIVIS: Night Infrared Visibility & IRC Speed
 
 **Offline Mobile Visibility-Bounded Safe Speed (`OHI`), Clamped Village/Highway Advisory, and CoERS *Sanjaya* Rural Night-Audit Platform**
 
@@ -20,13 +20,13 @@
 
 ## Overview and Problem
 
-**VIRAM** pairs an offline, zero-GPU Progressive Web App (PWA) with a hardened Python backend. The on-device PWA supports offline operation (including Airplane Mode) using its precached assets and local processing. Server-side logging, synchronisation, and online map tiles require network connectivity.
+**NIVIS** pairs an offline, zero-GPU Progressive Web App (PWA) with a hardened Python backend. The on-device PWA supports offline operation (including Airplane Mode) using its precached assets and local processing. Server-side logging, synchronisation, and online map tiles require network connectivity.
 
 * **The Problem:** In India, **70.8% of road deaths occur in rural areas**, **~70% of crashes involve over-speeding**, and **National Highways carry 36.6% of fatalities** (MoRTH 2024; Odisha severity reached **50.7 deaths/100 accidents** and **6,483 deaths** in 2025). On unlit corridors such as NH-16 (Khurda-Balugaon-Rambha), SH-13 (Puri-Konark), and Cuttack-Athagarh MDR, oncoming **6000K White LED high beams**, darkness, and monsoon rain cut practical visibility to **20-45 m** while vehicles travel at **75-90 km/h** (per `engine/speed_physics.py`, stopping requires approximately **103-139 m** dry or **142-195 m** in heavy rain for cars, and approximately **131-251 m** for heavy trucks/buses under the corresponding conditions).
 * **Existing Gaps:** Fixed speed cameras cost INR 10-15 Lakh, struggle in night glare/rain, and are absent on untolled rural roads. OEM ADAS costs INR 2.5L+. Bare visible-light smartphone cameras physically hit a photon wall on matte-black clothing in pitch darkness.
 * **Road Users:** Night-time vehicle occupants (cars, overnight sleeper buses, trucks, two-wheelers) and unlit vulnerable road users (pedestrians in dark clothing, stray cattle, unlit tractor-trolleys).
 
-VIRAM clearly separates **what runs today at zero hardware cost** from its **optical hardware roadmap**:
+NIVIS clearly separates **what runs today at zero hardware cost** from its **optical hardware roadmap**:
 
 | Tier | Status & Cost | Summary | Primary Users |
 | :--- | :---: | :--- | :--- |
@@ -40,7 +40,7 @@ VIRAM clearly separates **what runs today at zero hardware cost** from its **opt
 
 * **Visibility-Bounded Safe Speed (`engine/speed_physics.py`):** Applies `IRC:73` / `IRC:SP:84` dry/wet stopping sight distance across `car`, `heavy_truck_bus`, and `two_wheeler` profiles; never recommends above posted statutory limits.
 * **Self-Aware Fail-Safe (`engine/vision_physics.py`, `speed_physics.py`):** Triggers `UNASSESSABLE` instead of guessing when the lens is occluded, severely blurred, or live GPS is missing, stale, or inaccurate; pairs asymmetric glare recovery (`alpha=0.65`, `tau=2.5 s`) with OHI hysteresis and an 8 s audio cooldown.
-* **Offline Mobile PWA (`static/`):** `480x270` on-device JS engine (`viram_engine.js`) with 1D local-beam parity, Horizon Y-offset slider (`35-65%`), live camera or `.mp4` upload, 4 procedurally synthesized WAV cues, pitch-black red Night Cockpit HUD, and Leaflet online map with an inline SVG offline fallback.
+* **Offline Mobile PWA (`static/`):** `480x270` on-device JS engine (`nivis_engine.js`) with 1D local-beam parity, Horizon Y-offset slider (`35-65%`), live camera or `.mp4` upload, 4 procedurally synthesized WAV cues, pitch-black red Night Cockpit HUD, and Leaflet online map with an inline SVG offline fallback.
 * **Hardened Audit Backend (`app.py`, `engine/sanjaya_audit.py`):** Enforces security headers (`nosniff`, `DENY`, tuned CSP), DNS-rebinding/Origin checks, bounded concurrency (`503`), request deadlines (`408`), strict `POST` framing, per-IP rate limiting on `POST /api/sanjaya/log` (`429`), affirmative `gps_consent=true` with 3-decimal coarsening, `idempotency_key` dedup + revoke tombstones (`409`), `200 m / 60 s` spatial-temporal dedup, and conservative two-pass consensus (`Single-Pass` vs. `Confirmed Blackspot`).
 * **Tier-2 Optical Extension (`hardware/`):** Browser `getUserMedia` supports desktop and Android 14+ Camera2-UVC devices; older Android Go phones require a lightweight native `libuvc` bridge. See [hardware/NIR_850nm_Pod_Spec.md](hardware/NIR_850nm_Pod_Spec.md) for specs, BOM, and IEC 62471 safety notes.
 
@@ -66,7 +66,7 @@ flowchart LR
 ```
 
 <p align="center">
-  <img src="hardware/nir_pod_schematic.svg" alt="VIRAM Tier-2 850nm NIR Optical Roadmap Schematic" width="900"/>
+  <img src="hardware/nir_pod_schematic.svg" alt="NIVIS Tier-2 850nm NIR Optical Roadmap Schematic" width="900"/>
 </p>
 
 ---
@@ -101,14 +101,13 @@ python -m pip install -r requirements-dev.txt
 ```
 
 ### Environment Variables
-Renamed from legacy `NIVIS_*` (see migration note in [CONTRIBUTING.md](CONTRIBUTING.md)):
 
 | Variable | Default | Purpose |
 | :--- | :---: | :--- |
 | `PORT` | `8000` | Server bind port |
-| `VIRAM_ALLOWED_HOSTS` | local hosts | Comma-separated extra allowed `Host` authorities |
-| `VIRAM_EXTERNAL_SCHEME` | `http` | Explicit scheme (`http` or `https`) for Origin checks |
-| `VIRAM_TRUST_PROXY` | unset | Set `1` to honor `X-Forwarded-Proto` and `X-Forwarded-For` |
+| `NIVIS_ALLOWED_HOSTS` | local hosts | Comma-separated extra allowed `Host` authorities |
+| `NIVIS_EXTERNAL_SCHEME` | `http` | Explicit scheme (`http` or `https`) for Origin checks |
+| `NIVIS_TRUST_PROXY` | unset | Set `1` to honor `X-Forwarded-Proto` and `X-Forwarded-For` |
 
 ---
 
@@ -131,7 +130,7 @@ Open `http://localhost:8000` in Android Chrome and tap **Add to Home Screen** fo
 | `GET` | `/api/benchmark` | Returns `results/synthetic_stress_test.json` (generates on first miss) |
 | `GET` | `/api/corridors` | Returns seeded Odisha corridors plus active session logs |
 | `GET` | `/api/sanjaya/geojson` | Returns CoERS *Sanjaya*-compatible GeoJSON `FeatureCollection` |
-| `GET` | `/api/sanjaya/download` | Downloads `viram_odisha_sanjaya.geojson` |
+| `GET` | `/api/sanjaya/download` | Downloads `nivis_odisha_sanjaya.geojson` |
 | `GET` | `/assets/benchmark_charts.png`, `/assets/nir_pod_schematic.svg` | Serves benchmark chart and Tier-2 schematic |
 | `POST` | `/api/physics` | Computes IRC stopping distance, `OHI`, and clamped `V_advisory` |
 | `POST` | `/api/sanjaya/log` | Logs consented event (rate-limited, deduplicated, consensus-tagged) |
@@ -179,22 +178,22 @@ python scripts/package_submission.py [--demo-video path/to/verified_demo.mp4]
 │   ├── audio/                          # 4 precached offline WAV cues
 │   ├── css/styles.css                  # Responsive desktop + mobile HUD styles
 │   └── js/
-│       ├── viram_engine.js             # On-device JS engine (1D local-beam parity)
+│       ├── nivis_engine.js             # On-device JS engine (1D local-beam parity)
 │       └── app_ui.js                   # Horizon slider, audio player, Leaflet/SVG map UI
 ├── tests/
 │   ├── test_backend_hardening.py       # Unit + HTTP tests (headers, rate limit, dedup, consensus, PR #1-#3)
-│   └── test_package_security.py        # ZIP path/symlink/untracked guards, MP4 box & static ffprobe checks
+│   ├── test_package_security.py        # ZIP path/symlink/untracked guards, MP4 box & static ffprobe checks
+│   └── test_ui_lifecycle.js            # Zero-dependency JS regression suite (UI lifecycle, Night HUD, SW)
 ├── hardware/
 │   ├── NIR_850nm_Pod_Spec.md           # Tier-2 external IP65 emitter spec & IEC 62471 safety note
 │   └── nir_pod_schematic.svg
 ├── results/
-│   ├── synthetic_stress_test.json      # Latest deterministic synthetic benchmark report
-│   ├── benchmark_report.json           # Preserved earlier synthetic benchmark report
+│   ├── synthetic_stress_test.json      # Deterministic synthetic physics stress-test report
 │   ├── benchmark_charts.png            # Synthetic stress-test charts
 │   ├── real_indian_benchmark.json      # Real IDD-AW (WACV 2024) 157-frame evaluation report
 │   └── real_proof_frames/              # 4 annotated real-world proof PNGs (<300 KB each)
 ├── sample_data/
-│   └── viram_odisha_sanjaya.geojson    # Pre-exported CoERS Sanjaya-compatible Odisha GeoJSON
+│   └── nivis_odisha_sanjaya.geojson    # Pre-exported CoERS Sanjaya-compatible Odisha GeoJSON
 └── submission_cards/                   # Unstop Card 01 (Idea), Card 03 (Script), Card 04 (Pitch Deck)
 ```
 
@@ -202,10 +201,11 @@ python scripts/package_submission.py [--demo-video path/to/verified_demo.mp4]
 
 ## Testing
 
-Run the full automated suite with Python's built-in `unittest` (no extra installs required):
+Run the full automated backend and frontend suites:
 
 ```bash
 python -m unittest discover -s tests -v
+node tests/test_ui_lifecycle.js
 ```
 
 * Current suite: **17 tests** across `tests/test_backend_hardening.py` (13) and `tests/test_package_security.py` (4) covering security headers, rate limiting, `200 m / 60 s` spatial-temporal dedup, two-pass consensus/revocation demotion, PR #1-#3 regression checks, source ZIP path/symlink/untracked exclusions, and ISO BMFF MP4 + static `ffprobe` validation. *(On unprivileged Windows environments, 1 symlink test is skipped cleanly.)*
@@ -221,7 +221,7 @@ python -m unittest discover -s tests -v
 Generated via `python scripts/benchmark_failures.py` across 6 deterministic conditions (270 frames; **Python CPU median: `14.39 ms`, p95: `69.69 ms`, avg: `20.82 ms`, est. `69.5 FPS`**):
 
 <p align="center">
-  <img src="results/benchmark_charts.png" alt="VIRAM Controlled Synthetic Physics Stress-Test Charts" width="900"/>
+  <img src="results/benchmark_charts.png" alt="NIVIS Controlled Synthetic Physics Stress-Test Charts" width="900"/>
 </p>
 
 | Controlled Condition (Driven / Posted) | Raw RGB Baseline (Recall / FP) | Tier-1 Phone (Recall / FP) | Tier-2 850 nm Roadmap (Recall / FP) | Tier-1 OHI -> Clamped `V_adv` (HUD) |
@@ -300,9 +300,9 @@ Tier-1 runs today at **INR 0** (+INR 150 windshield clip). Full Tier-2 specs, mo
 | Contributor | Verified Contributions |
 | :--- | :--- |
 | **Shivansh Sahni** | Project Lead, architecture, IRC braking & visibility physics (`engine/speed_physics.py`), vision pipeline (`engine/vision_physics.py`), offline Mobile PWA (`static/`), Odisha *Sanjaya* audit & Tier-2 spec (`engine/sanjaya_audit.py`, `hardware/`), and PR #3 security/concurrency follow-up fixes (`14788d1`). |
-| **Vaishnavi Mishra** | Data provenance hardening & PWA lifecycle cleanup (PR #1, `33aa71d`), logging security, GPS consent, coordinate coarsening, idempotency & revocation hardening (PR #2, `9b7310a`), and security review hardening (PR #3, `249aa10`). |
-| **`namrathagowda0405`** | Backend hardening milestone (HTTP security headers, rate limiting, `200 m / 60 s` spatial-temporal dedup, two-pass consensus tagging, automated `unittest` suite), script reorganization & real-world IDD-AW benchmarking, VIRAM rebrand, cleanup, and open-source documentation (`feature/viram-backend-validation`). |
-| [`dhrrishitvdeka`](https://github.com/dhrrishitvdeka) | To be documented |
+| **Vaishnavi Mishra** | Data provenance hardening & PWA lifecycle cleanup (PR #1), logging security, GPS consent, coordinate coarsening, idempotency & revocation hardening (PR #2 & PR #3), Field Instrument UI/mobile UX redesign, OLED Night HUD, adaptive FPS lifecycle & JS regression suite (PR #6). |
+| **`namrathagowda0405`** | Backend hardening milestone (HTTP security headers, rate limiting, `200 m / 60 s` spatial-temporal dedup, two-pass consensus tagging, automated `unittest` suite), script reorganization, real-world IDD-AW benchmarking, submission packager, and open-source documentation (PR #4 & PR #5). |
+| **Dhrrishit V. Deka** (`dhrrishitvdeka`) | Research, validation support, and hackathon pitch & documentation review. |
 
 ---
 

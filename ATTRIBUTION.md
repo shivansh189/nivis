@@ -1,6 +1,6 @@
 # Attribution and Third-Party Credits
 
-VIRAM builds on open standards, public road-safety reports, research datasets, and open-source software. Every external dataset, standard, and library used by this repository is credited below.
+NIVIS builds on open standards, public road-safety reports, research datasets, and open-source software. Every external dataset, standard, and library used by this repository is credited below.
 
 ## 1. Real-World Road Footage Evaluation Dataset
 
@@ -19,7 +19,7 @@ VIRAM builds on open standards, public road-safety reports, research datasets, a
 
 ## 3. Mapping and Geospatial Credits
 
-* **Odisha Corridor Reference Coordinates:** NH-16 (Khurda, Balugaon, Rambha, Manguli), SH-13 (Puri-Konark), and Cuttack-Athagarh MDR reference coordinates. Illustrative seeded visibility/OHI metrics in `engine/sanjaya_audit.py` and `sample_data/viram_odisha_sanjaya.geojson` are explicitly labeled `SEEDED_ILLUSTRATIVE_DEMO (not field-measured)`.
+* **Odisha Corridor Reference Coordinates:** NH-16 (Khurda, Balugaon, Rambha, Manguli), SH-13 (Puri-Konark), and Cuttack-Athagarh MDR reference coordinates. Illustrative seeded visibility/OHI metrics in `engine/sanjaya_audit.py` and `sample_data/nivis_odisha_sanjaya.geojson` are explicitly labeled `SEEDED_ILLUSTRATIVE_DEMO (not field-measured)`.
 * **Leaflet.js** (BSD-2-Clause) and **OpenStreetMap / CARTO Dark** map tiles (used only when online; an inline offline SVG map fallback is built in).
 
 ## 4. Open-Source Libraries
@@ -34,6 +34,6 @@ VIRAM builds on open standards, public road-safety reports, research datasets, a
 
 * All four offline WAV alert cues in `static/audio/` (`caution.wav`, `slow_50.wav`, `slow_30.wav`, `glare_unassessable.wav`) are procedurally synthesized in-repo by [scripts/generate_audio_cues.py](scripts/generate_audio_cues.py) with no external audio samples.
 
-## 6. Project Naming Note
+## 6. Benchmark Reproducibility Note
 
-* VIRAM was previously named **NIVIS** (*Night Infrared Visibility & IRC Speed*). Pre-existing generated benchmark artifacts from earlier runs (`results/benchmark_report.json`, `results/synthetic_stress_test.json`, `results/real_indian_benchmark.json`, `results/benchmark_charts.png`, and `results/real_proof_frames/*.png`) are preserved unmodified for reproducibility and integrity.
+* Generated benchmark artifacts (`results/synthetic_stress_test.json`, `results/real_indian_benchmark.json`, `results/benchmark_charts.png`, and `results/real_proof_frames/*.png`) are stored alongside their evaluation scripts for full reproducibility and integrity.

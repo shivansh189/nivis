@@ -1,9 +1,9 @@
 import {
-  OnDeviceViramProcessor,
+  OnDeviceNivisProcessor,
   AlertHysteresisController,
   evaluateSpeedPhysics,
   drawSimulatedRuralFrame,
-} from "/js/viram_engine.js";
+} from "/js/nivis_engine.js";
 
 // Register offline Airplane-Mode PWA service worker
 if ("serviceWorker" in navigator) {
@@ -13,15 +13,15 @@ if ("serviceWorker" in navigator) {
 // Raised ROI analysis resolution: 480x270 (<12 ms on CPU)
 const W = 480;
 const H = 270;
-const processor = new OnDeviceViramProcessor(W, H);
+const processor = new OnDeviceNivisProcessor(W, H);
 const hysteresis = new AlertHysteresisController();
 
 const srcCanvas = document.getElementById("sourceCanvas");
 const srcCtx = srcCanvas.getContext("2d", { willReadFrequently: true });
 const baseCanvas = document.getElementById("canvasBaseline");
 const baseCtx = baseCanvas.getContext("2d");
-const viramCanvas = document.getElementById("canvasViram");
-const viramCtx = viramCanvas.getContext("2d");
+const nivisCanvas = document.getElementById("canvasNivis");
+const nivisCtx = nivisCanvas.getContext("2d");
 const hiddenVideo = document.getElementById("hiddenVideo");
 
 // Offline Web Audio API cue engine (100% Airplane-Mode resilient; Web Speech optional fallback)
@@ -175,7 +175,7 @@ function generateIdempotencyKey() {
     entropy = Math.random().toString(36).slice(2, 12);
   }
   logKeySeq++;
-  return `viram-log-${Date.now()}-${entropy}-${logKeySeq}`;
+  return `nivis-log-${Date.now()}-${entropy}-${logKeySeq}`;
 }
 
 function isGpsBearingPayload(payload) {
@@ -229,7 +229,7 @@ function updateSourceAndLogMeta() {
     } else if (inputMode === "video") {
       logPreviewMeta.textContent = "Pending payload: uploaded video session log using demo fallback coordinates (Khurda, Odisha).";
     } else if (inputMode === "camera") {
-      logPreviewMeta.textContent = "Pending payload: live camera session log without GPS consent — uses demo fallback coordinates (Khurda, Odisha).";
+      logPreviewMeta.textContent = "Pending payload: live camera session log without GPS consent - uses demo fallback coordinates (Khurda, Odisha).";
     } else {
       logPreviewMeta.textContent = "Pending payload: simulated scenario using demo fallback coordinates (Khurda, Odisha).";
     }
@@ -345,9 +345,9 @@ tierSelect.addEventListener("change", () => {
   invalidateSessionMetrics();
   forceReprocessFrame = true;
   const isNir = tierSelect.value === "tier2_nir_850nm";
-  document.getElementById("viramTitle").textContent = isNir
-    ? "RIGHT: VIRAM Tier-2 (480x270 850 nm NIR Optical Roadmap)"
-    : "RIGHT: VIRAM Tier-1 (480x270 1D Parity + Veil Subtraction)";
+  document.getElementById("nivisTitle").textContent = isNir
+    ? "RIGHT: NIVIS Tier-2 (480x270 850 nm NIR Optical Roadmap)"
+    : "RIGHT: NIVIS Tier-1 (480x270 1D Parity + Veil Subtraction)";
   if (!document.hidden) scheduleNextTick(0);
 });
 
@@ -432,7 +432,7 @@ async function openNightHud() {
     try {
       await cockpit.requestFullscreen();
     } catch {
-      // Fullscreen denied or unsupported — HUD still opens without Wake Lock
+      // Fullscreen denied or unsupported - HUD still opens without Wake Lock
     }
   }
   if (reqId !== nightHudSessionSeq || !nightHudOpen) {
@@ -944,7 +944,7 @@ function computeTargetFps({ speedKmh, occluded, metrics, persistPending = false 
     physics.visionStatus === "DEGRADED_BLACKOUT" ||
     out.unassessable ||
     out.glareIndex > 0.18 ||
-    out.viram?.detected ||
+    out.nivis?.detected ||
     persistPending ||
     (Number.isFinite(physics.ohi) && physics.ohi > 0.95)
   ) {
@@ -998,7 +998,7 @@ function renderSafetyReadouts({ out, physics, hystState, activeSpeedKmh, postedL
   const bannerClass = physics.riskLevel === "UNASSESSABLE" ? "GLARE_BLACKOUT" : physics.riskLevel;
   banner.className = `advisory-banner ${bannerClass}`;
   document.getElementById("advisoryText").textContent = physics.advisory;
-  document.getElementById("visionModePill").textContent = `${out.viram.modeUsed} | ${physics.visionStatus}`;
+  document.getElementById("visionModePill").textContent = `${out.nivis.modeUsed} | ${physics.visionStatus}`;
 
   if (assessPill) {
     if (physics.riskLevel === "UNASSESSABLE") {
@@ -1025,9 +1025,9 @@ function renderSafetyReadouts({ out, physics, hystState, activeSpeedKmh, postedL
       rulerGapBar.style.left = "0%";
       rulerGapBar.style.width = "0%";
       rulerStopTick.style.left = "0%";
-      rulerStatusText.textContent = "Suppressed — UNASSESSABLE";
+      rulerStatusText.textContent = "Suppressed - UNASSESSABLE";
       rulerStatusText.className = "ruler-meta suppressed";
-      rulerScaleMax.textContent = "—";
+      rulerScaleMax.textContent = "--";
     }
   } else {
     document.getElementById("kpiOhi").textContent = `${physics.ohi.toFixed(2)}x`;
@@ -1071,8 +1071,8 @@ function renderSafetyReadouts({ out, physics, hystState, activeSpeedKmh, postedL
   document.getElementById("hudSpeed").textContent = `${activeSpeedKmh}`;
   document.getElementById("hudSafe").textContent =
     physics.hudAdvisoryKmh !== null ? `SAFE ADVISORY: ${physics.hudAdvisoryKmh} KM/H` : "SENSOR UNASSESSABLE";
-  document.getElementById("hudAlert").textContent = out.viram.detected && physics.riskLevel !== "UNASSESSABLE"
-    ? `UNLIT HAZARD ~${out.viram.distanceM} m AHEAD: BRAKE`
+  document.getElementById("hudAlert").textContent = out.nivis.detected && physics.riskLevel !== "UNASSESSABLE"
+    ? `UNLIT HAZARD ~${out.nivis.distanceM} m AHEAD: BRAKE`
     : physics.advisory;
   document.getElementById("hudDvis").textContent = physics.dVis !== null ? `${physics.dVis} m` : "N/A";
   document.getElementById("hudDstop").textContent = physics.dStop !== null ? `${physics.dStop} m` : "N/A";
@@ -1223,48 +1223,48 @@ function tick() {
         document.getElementById("baseStatus").className = "pill danger";
       }
 
-      // Render Right (VIRAM enhanced + configurable horizon ego-lane trapezoid)
-      drawEnhancedToCanvas(viramCtx, out.enhancedLuma, tier === "tier2_nir_850nm");
+      // Render Right (NIVIS enhanced + configurable horizon ego-lane trapezoid)
+      drawEnhancedToCanvas(nivisCtx, out.enhancedLuma, tier === "tier2_nir_850nm");
       const hyPx = Math.round(H * horizonFrac);
-      viramCtx.strokeStyle = "rgba(56,189,248,0.55)";
-      viramCtx.lineWidth = 1.5;
-      viramCtx.beginPath();
-      viramCtx.moveTo(W * 0.46, hyPx);
-      viramCtx.lineTo(W * 0.59, hyPx);
-      viramCtx.lineTo(W * 0.89, H * 0.94);
-      viramCtx.lineTo(W * 0.34, H * 0.94);
-      viramCtx.closePath();
-      viramCtx.stroke();
+      nivisCtx.strokeStyle = "rgba(56,189,248,0.55)";
+      nivisCtx.lineWidth = 1.5;
+      nivisCtx.beginPath();
+      nivisCtx.moveTo(W * 0.46, hyPx);
+      nivisCtx.lineTo(W * 0.59, hyPx);
+      nivisCtx.lineTo(W * 0.89, H * 0.94);
+      nivisCtx.lineTo(W * 0.34, H * 0.94);
+      nivisCtx.closePath();
+      nivisCtx.stroke();
 
       // Horizontal horizon alignment line
-      viramCtx.strokeStyle = "rgba(245,158,11,0.35)";
-      viramCtx.setLineDash([5, 5]);
-      viramCtx.beginPath();
-      viramCtx.moveTo(0, hyPx);
-      viramCtx.lineTo(W, hyPx);
-      viramCtx.stroke();
-      viramCtx.setLineDash([]);
+      nivisCtx.strokeStyle = "rgba(245,158,11,0.35)";
+      nivisCtx.setLineDash([5, 5]);
+      nivisCtx.beginPath();
+      nivisCtx.moveTo(0, hyPx);
+      nivisCtx.lineTo(W, hyPx);
+      nivisCtx.stroke();
+      nivisCtx.setLineDash([]);
 
       if (out.wiperRejected) {
-        viramCtx.fillStyle = "rgba(245,158,11,0.9)";
-        viramCtx.font = "bold 13px monospace";
-        viramCtx.fillText("WIPER SWEEP MASKED", 145, 26);
+        nivisCtx.fillStyle = "rgba(245,158,11,0.9)";
+        nivisCtx.font = "bold 13px monospace";
+        nivisCtx.fillText("WIPER SWEEP MASKED", 145, 26);
       }
       if (out.unassessable) {
-        viramCtx.fillStyle = "rgba(239,68,68,0.92)";
-        viramCtx.font = "bold 14px monospace";
-        viramCtx.fillText("FAIL-SAFE: UNASSESSABLE", 130, H / 2);
+        nivisCtx.fillStyle = "rgba(239,68,68,0.92)";
+        nivisCtx.font = "bold 14px monospace";
+        nivisCtx.fillText("FAIL-SAFE: UNASSESSABLE", 130, H / 2);
       }
       if (inputMode === "sim" && !simulateOccluded) {
-        viramCtx.fillStyle = "rgba(15,23,42,0.78)";
-        viramCtx.fillRect(8, 8, 138, 20);
-        viramCtx.fillStyle = "#e2e8f0";
-        viramCtx.font = "bold 11px monospace";
-        viramCtx.fillText(`TRUE DIST: ${simDistanceM.toFixed(0)} m`, 14, 22);
+        nivisCtx.fillStyle = "rgba(15,23,42,0.78)";
+        nivisCtx.fillRect(8, 8, 138, 20);
+        nivisCtx.fillStyle = "#e2e8f0";
+        nivisCtx.font = "bold 11px monospace";
+        nivisCtx.fillText(`TRUE DIST: ${simDistanceM.toFixed(0)} m`, 14, 22);
       }
-      if (out.viram.detected) {
-        const ttcTxt = out.viram.ttcSec ? ` TTC ${out.viram.ttcSec}s` : "";
-        drawBox(viramCtx, out.viram.bbox, "#84B89B", `HAZARD ~${out.viram.distanceM}m${ttcTxt}`);
+      if (out.nivis.detected) {
+        const ttcTxt = out.nivis.ttcSec ? ` TTC ${out.nivis.ttcSec}s` : "";
+        drawBox(nivisCtx, out.nivis.bbox, "#84B89B", `HAZARD ~${out.nivis.distanceM}m${ttcTxt}`);
       }
     } else {
       out = lastVisionOut || {
@@ -1274,7 +1274,7 @@ function tick() {
         unassessable: true,
         unassessableReason: videoUnassessableReason || "No frame available",
         processingMs: 0,
-        viram: { detected: false, distanceM: null, ttcSec: null, modeUsed: "UNASSESSABLE" },
+        nivis: { detected: false, distanceM: null, ttcSec: null, modeUsed: "UNASSESSABLE" },
       };
     }
 
@@ -1286,7 +1286,7 @@ function tick() {
       vehicleClass,
       weather: inputMode === "sim" ? meta.weather : "dry",
       sensorTier: tier,
-      lightingRegime: inputMode === "sim" ? meta.regime : (out.viram.modeUsed === "DAYTIME_CORRIDOR" ? "daytime" : (out.glareIndex > 0.12 ? "night_glare" : "night_dark")),
+      lightingRegime: inputMode === "sim" ? meta.regime : (out.nivis.modeUsed === "DAYTIME_CORRIDOR" ? "daytime" : (out.glareIndex > 0.12 ? "night_glare" : "night_dark")),
       oncomingLamp: inputMode === "sim" ? meta.lamp : "white_led",
       postedSpeedLimitKmh: postedLimit,
       cameraUnassessableReason: effectiveUnassessable,
@@ -1301,7 +1301,7 @@ function tick() {
       riskLevel: physics.riskLevel,
       dtS: physicsDtS,
       nowMs: Date.now(),
-      urgentHazard: Boolean(out.viram.detected && out.viram.distanceM <= 42 && physics.riskLevel !== "UNASSESSABLE"),
+      urgentHazard: Boolean(out.nivis.detected && out.nivis.distanceM <= 42 && physics.riskLevel !== "UNASSESSABLE"),
     });
     if (hystState.triggerCue) playOfflineCue(hystState.triggerCue);
 
@@ -1315,26 +1315,26 @@ function tick() {
       persistPending: processor.persistCount > 0,
     });
 
-    if (out.viram.detected && physics.riskLevel !== "UNASSESSABLE") {
-      document.getElementById("viramStatus").textContent = `LOCKED ~${out.viram.distanceM}m`;
-      document.getElementById("viramStatus").className = "pill safe";
-      document.getElementById("kpiObs").textContent = `HAZARD ~${out.viram.distanceM}m`;
+    if (out.nivis.detected && physics.riskLevel !== "UNASSESSABLE") {
+      document.getElementById("nivisStatus").textContent = `LOCKED ~${out.nivis.distanceM}m`;
+      document.getElementById("nivisStatus").className = "pill safe";
+      document.getElementById("kpiObs").textContent = `HAZARD ~${out.nivis.distanceM}m`;
       document.getElementById("kpiObs").style.color = "#E05246";
-      document.getElementById("kpiTtc").textContent = out.viram.ttcSec ? `Looming TTC: ${out.viram.ttcSec}s` : `Mode: ${out.viram.modeUsed}`;
+      document.getElementById("kpiTtc").textContent = out.nivis.ttcSec ? `Looming TTC: ${out.nivis.ttcSec}s` : `Mode: ${out.nivis.modeUsed}`;
     } else {
       const isUnass = physics.riskLevel === "UNASSESSABLE" || out.unassessable;
-      document.getElementById("viramStatus").textContent = isUnass
+      document.getElementById("nivisStatus").textContent = isUnass
         ? "UNASSESSABLE"
         : out.wiperRejected
           ? "Wiper Masked"
           : physics.visionStatus === "DEGRADED_BLACKOUT"
             ? "GLARE BLACKOUT -> V_SAFE"
             : "Scanning Corridor";
-      document.getElementById("viramStatus").className =
+      document.getElementById("nivisStatus").className =
         isUnass || physics.visionStatus === "DEGRADED_BLACKOUT" ? "pill danger" : "pill safe";
       document.getElementById("kpiObs").textContent = isUnass ? "UNASSESSABLE" : (physics.visionStatus === "DEGRADED_BLACKOUT" ? "DEGRADED" : "Clear");
       document.getElementById("kpiObs").style.color = isUnass ? "#E05246" : (physics.visionStatus === "DEGRADED_BLACKOUT" ? "#D2C77A" : "#84B89B");
-      document.getElementById("kpiTtc").textContent = `Mode: ${out.viram.modeUsed}`;
+      document.getElementById("kpiTtc").textContent = `Mode: ${out.nivis.modeUsed}`;
     }
 
     renderSafetyReadouts({ out, physics, hystState, activeSpeedKmh, postedLimit });
@@ -1706,7 +1706,7 @@ async function initOrRefreshMap() {
     if (!sanjayaMap && window.L) {
       sanjayaMap = L.map("sanjayaMap").setView([20.08, 85.55], 8);
       const tiles = L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png", {
-        attribution: "&copy; OpenStreetMap &copy; CARTO | VIRAM Sanjaya Layer",
+        attribution: "&copy; OpenStreetMap &copy; CARTO | NIVIS Sanjaya Layer",
         maxZoom: 18,
       }).addTo(sanjayaMap);
       let tileErrs = 0;
@@ -1854,4 +1854,40 @@ async function loadBenchmarks() {
 
   const limitsList = document.getElementById("honestLimitsList");
   limitsList.replaceChildren(...data.summary.honest_limitations.map((x) => makeEl("li", x)));
+
+  // Also load separate Real Indian Road (IDD-AW) benchmark if DOM container exists
+  const realPill = document.getElementById("realBenchPill");
+  const realTbody = document.querySelector("#realBenchTable tbody");
+  if (realPill && realTbody) {
+    try {
+      const rRes = await fetch("/api/benchmark/real");
+      if (!rRes.ok) {
+        realPill.textContent = `IDD-AW unavailable (HTTP ${rRes.status})`;
+      } else {
+        const rData = await rRes.json();
+        const ov = rData && rData.overall_summary;
+        const byCond = rData && rData.by_condition;
+        if (ov && byCond && typeof byCond === "object") {
+          realPill.textContent = `${ov.total_frames_evaluated} frames | median ${ov.latency_median_ms} ms (p95 ${ov.latency_p95_ms} ms)`;
+          const order = ["night", "dusk", "rain", "daytime"];
+          const rRows = order.filter((k) => byCond[k]).map((k) => {
+            const c = byCond[k];
+            const tr = makeEl("tr");
+            tr.append(
+              makeEl("td", k.charAt(0).toUpperCase() + k.slice(1)),
+              makeEl("td", String(c.frames_evaluated)),
+              makeEl("td", `${c.latency_median_ms} / ${c.latency_p95_ms} ms`),
+              makeEl("td", `${c.glare_activation_rate_pct}%`),
+              makeEl("td", `${c.d_vis_median_m} m / ${c.ohi_median}x`),
+              makeEl("td", `${c.hud_advisory_median_kmh} km/h (${c.assumed_speed_kmh} / ${c.assumed_posted_limit_kmh} km/h)`),
+            );
+            return tr;
+          });
+          realTbody.replaceChildren(...rRows);
+        }
+      }
+    } catch {
+      realPill.textContent = "IDD-AW offline";
+    }
+  }
 }

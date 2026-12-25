@@ -32,9 +32,9 @@
       "tier1_clamped_by_posted": false,
       "tier2_median_ohi": 1.89,
       "tier2_safe_speed_kmh": 51.7,
-      "median_cpu_ms_per_frame": 52.47,
-      "p95_cpu_ms_per_frame": 69.69,
-      "avg_cpu_ms_per_frame": 52.51
+      "median_cpu_ms_per_frame": 17.41,
+      "p95_cpu_ms_per_frame": 35.48,
+      "avg_cpu_ms_per_frame": 21.96
     },
     {
       "id": "pitch_black_black_clothes",
@@ -66,9 +66,9 @@
       "tier1_clamped_by_posted": false,
       "tier2_median_ohi": 1.67,
       "tier2_safe_speed_kmh": 51.7,
-      "median_cpu_ms_per_frame": 5.95,
-      "p95_cpu_ms_per_frame": 16.99,
-      "avg_cpu_ms_per_frame": 8.8
+      "median_cpu_ms_per_frame": 7.05,
+      "p95_cpu_ms_per_frame": 30.22,
+      "avg_cpu_ms_per_frame": 12.14
     },
     {
       "id": "pitch_black_parked_tractor",
@@ -100,9 +100,9 @@
       "tier1_clamped_by_posted": false,
       "tier2_median_ohi": 2.01,
       "tier2_safe_speed_kmh": 47.9,
-      "median_cpu_ms_per_frame": 7.88,
-      "p95_cpu_ms_per_frame": 20.53,
-      "avg_cpu_ms_per_frame": 11.94
+      "median_cpu_ms_per_frame": 10.59,
+      "p95_cpu_ms_per_frame": 24.73,
+      "avg_cpu_ms_per_frame": 14.62
     },
     {
       "id": "heavy_rain_wipers_glare",
@@ -134,9 +134,9 @@
       "tier1_clamped_by_posted": false,
       "tier2_median_ohi": 4.17,
       "tier2_safe_speed_kmh": 28.5,
-      "median_cpu_ms_per_frame": 22.58,
-      "p95_cpu_ms_per_frame": 30.2,
-      "avg_cpu_ms_per_frame": 23.29
+      "median_cpu_ms_per_frame": 24.39,
+      "p95_cpu_ms_per_frame": 39.95,
+      "avg_cpu_ms_per_frame": 25.07
     },
     {
       "id": "halogen_glare_bumpy_road",
@@ -168,9 +168,9 @@
       "tier1_clamped_by_posted": false,
       "tier2_median_ohi": 2.06,
       "tier2_safe_speed_kmh": 47.9,
-      "median_cpu_ms_per_frame": 20.9,
-      "p95_cpu_ms_per_frame": 34.29,
-      "avg_cpu_ms_per_frame": 23.84
+      "median_cpu_ms_per_frame": 23.39,
+      "p95_cpu_ms_per_frame": 40.41,
+      "avg_cpu_ms_per_frame": 27.35
     },
     {
       "id": "daytime_rural_village",
@@ -202,9 +202,9 @@
       "tier1_clamped_by_posted": true,
       "tier2_median_ohi": 0.74,
       "tier2_safe_speed_kmh": 40.0,
-      "median_cpu_ms_per_frame": 4.31,
-      "p95_cpu_ms_per_frame": 6.04,
-      "avg_cpu_ms_per_frame": 4.51
+      "median_cpu_ms_per_frame": 3.77,
+      "p95_cpu_ms_per_frame": 5.87,
+      "avg_cpu_ms_per_frame": 4.16
     }
   ],
   "failsafe_checks": {
@@ -220,10 +220,10 @@
   },
   "summary": {
     "benchmark_type": "Controlled Synthetic Physics Stress-Test (Deterministic Edge-Case Verification)",
-    "median_cpu_ms_per_frame": 14.39,
-    "p95_cpu_ms_per_frame": 69.69,
-    "avg_cpu_ms_per_frame": 20.82,
-    "estimated_fps_cpu": 69.5,
+    "median_cpu_ms_per_frame": 14.0,
+    "p95_cpu_ms_per_frame": 40.41,
+    "avg_cpu_ms_per_frame": 17.55,
+    "estimated_fps_cpu": 71.4,
     "honest_limitations": [
       "Controlled Synthetic Physics Stress-Test results verify deterministic edge-case behavior; real highway field testing on Indian night dashcam footage (via scripts/evaluate_real_video.py) introduces additional challenges including interior dashboard windshield reflections, H.264 dark-block compression noise, rain droplets clinging to glass, and phone auto-exposure pumping.",
       "Tier-1 bare phone camera physically hits a visible-light photon wall on matte-black clothing beyond ~28 m in zero light (96.5% visible absorption); OHI Safe Speed Capping and posted-limit clamping protect the driver instead of claiming vision.",

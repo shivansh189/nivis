@@ -1,12 +1,12 @@
-const CACHE_PREFIX = "viram-";
-const CACHE_NAME = "viram-v6-sourcery-fixes";
+const CACHE_PREFIX = "nivis-";
+const CACHE_NAME = "nivis-v7-rebrand";
 const ASSETS = [
   "/",
   "/index.html",
   "/manifest.json",
   "/icon.svg",
   "/css/styles.css",
-  "/js/viram_engine.js",
+  "/js/nivis_engine.js",
   "/js/app_ui.js",
   "/audio/caution.wav",
   "/audio/slow_50.wav",

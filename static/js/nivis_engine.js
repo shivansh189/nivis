@@ -1,5 +1,5 @@
 /**
- * VIRAM - On-Device Real-Time Pixel Physics & IRC Speed Engine (480x270)
+ * NIVIS - On-Device Real-Time Pixel Physics & IRC Speed Engine (480x270)
  * Strict algorithm parity with engine/vision_physics.py and engine/speed_physics.py:
  *   1. IRC:73 / SP:84 Braking Physics + V_advisory = min(V_vis, V_curve, V_posted)
  *      (exact 1-decimal floats internally; conservative floor to nearest 5 km/h on HUD/audio)
@@ -234,7 +234,7 @@ export class AlertHysteresisController {
   }
 }
 
-export class OnDeviceViramProcessor {
+export class OnDeviceNivisProcessor {
   constructor(width = 480, height = 270) {
     this.w = 0;
     this.h = 0;
@@ -389,7 +389,7 @@ export class OnDeviceViramProcessor {
         frameStd: assess.frameStd,
         processingMs: +(performance.now() - t0).toFixed(2),
         baseline: { detected: false, bbox: null, confidence: 0, distanceM: null },
-        viram: { detected: false, bbox: null, confidence: 0, distanceM: null, ttcSec: null, modeUsed: "UNASSESSABLE", wiperRejected: false },
+        nivis: { detected: false, bbox: null, confidence: 0, distanceM: null, ttcSec: null, modeUsed: "UNASSESSABLE", wiperRejected: false },
         enhancedLuma: curr,
       };
     }
@@ -543,12 +543,12 @@ export class OnDeviceViramProcessor {
     // 5A. Standard Raw RGB Baseline
     const baseline = this._detectBaseline(curr, rawGlare, isDay, hf);
 
-    // 5B. VIRAM Detector with exact 1D Horizontal Moving-Average Local-Beam Parity!
-    let viram;
+    // 5B. NIVIS Detector with exact 1D Horizontal Moving-Average Local-Beam Parity!
+    let nivis;
     if (wiperRejected) {
-      viram = { detected: false, bbox: null, confidence: 0, distanceM: null, ttcSec: null, modeUsed: "WIPER_MASKED", wiperRejected: true };
+      nivis = { detected: false, bbox: null, confidence: 0, distanceM: null, ttcSec: null, modeUsed: "WIPER_MASKED", wiperRejected: true };
     } else {
-      viram = this._detectViram1DParity(this.deglared, stacked, glareIndex, isDay, sensorTier, weather, fps, hf);
+      nivis = this._detectNivis1DParity(this.deglared, stacked, glareIndex, isDay, sensorTier, weather, fps, hf);
     }
 
     return {
@@ -563,7 +563,7 @@ export class OnDeviceViramProcessor {
       frameStd: assess.frameStd,
       processingMs: +(performance.now() - t0).toFixed(2),
       baseline,
-      viram,
+      nivis,
       enhancedLuma: this.deglared,
     };
   }
@@ -611,7 +611,7 @@ export class OnDeviceViramProcessor {
    * Exact O(W*H) 1D Horizontal Moving-Average Local-Beam Normalization (width = ~47 px * scale).
    * Eliminates own-headlight-cone false positives on empty pitch-black rural roads!
    */
-  _detectViram1DParity(deglared, stacked, glareIndex, isDay, sensorTier, weather, fps, horizonFrac) {
+  _detectNivis1DParity(deglared, stacked, glareIndex, isDay, sensorTier, weather, fps, horizonFrac) {
     const w = this.w, h = this.h, sc = this.scale;
     const hy = h * horizonFrac;
     const vx = w * 0.50;

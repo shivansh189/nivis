@@ -7,7 +7,7 @@
       <stop offset="100%" stop-color="#ef4444"/>
     </linearGradient>
   </defs>
-  <text x="460" y="32" fill="#f8fafc" font-size="18.5" font-weight="700" text-anchor="middle">VIRAM Tier-2 Optical Roadmap: INR 1,500 External-Emitter 850 nm NIR Pod</text>
+  <text x="460" y="32" fill="#f8fafc" font-size="18.5" font-weight="700" text-anchor="middle">NIVIS Tier-2 Optical Roadmap: INR 1,500 External-Emitter 850 nm NIR Pod</text>
 
   <!-- Left: Spectral Physics Graph -->
   <rect x="28" y="52" width="420" height="358" rx="12" fill="#111827" stroke="#334155" stroke-width="1.5"/>
@@ -76,7 +76,7 @@
   <!-- Android Phone -->
   <rect x="708" y="192" width="162" height="86" rx="10" fill="#0f172a" stroke="#a855f7" stroke-width="2"/>
   <text x="789" y="215" fill="#e9d5ff" font-size="11.5" font-weight="700" text-anchor="middle">Existing Android Phone</text>
-  <text x="789" y="232" fill="#cbd5e1" font-size="9.5" text-anchor="middle">VIRAM Offline PWA</text>
+  <text x="789" y="232" fill="#cbd5e1" font-size="9.5" text-anchor="middle">NIVIS Offline PWA</text>
   <text x="789" y="248" fill="#34d399" font-size="9" text-anchor="middle">Desktop / Android 14+ UVC</text>
   <text x="789" y="263" fill="#fde68a" font-size="8.5" text-anchor="middle">Older Android Go: libuvc bridge</text>
   <line x1="668" y1="235" x2="708" y2="235" stroke="#38bdf8" stroke-width="2.5"/>

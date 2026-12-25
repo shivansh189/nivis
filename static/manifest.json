@@ -1,6 +1,6 @@
 {
-  "name": "VIRAM - Night Infrared Visibility and IRC Speed",
-  "short_name": "VIRAM",
+  "name": "NIVIS - Night Infrared Visibility and IRC Speed",
+  "short_name": "NIVIS",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#05070c",

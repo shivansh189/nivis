@@ -1,13 +1,13 @@
 """
-VIRAM - Controlled Synthetic Physics Stress-Test (Deterministic Edge-Case Verification).
+NIVIS - Controlled Synthetic Physics Stress-Test (Deterministic Edge-Case Verification).
 
 Run directly from repo root:
     python scripts/benchmark_failures.py
 
 Evaluates and compares across 6 deterministic rural India conditions:
   1. Standard Raw RGB Detector (baseline)
-  2. VIRAM Tier-1 (INR 0 Bare Budget Android Phone: Working PoC Today)
-  3. VIRAM Tier-2 (+INR 1,500 USB-C 850 nm NIR Pod: Validated Optical Extension)
+  2. NIVIS Tier-1 (INR 0 Bare Budget Android Phone: Working PoC Today)
+  3. NIVIS Tier-2 (+INR 1,500 USB-C 850 nm NIR Pod: Validated Optical Extension)
 
 Also verifies P0.1 posted speed clamping (Scenario 6 village limit = 40 km/h) and
 P0.2 fail-safe UNASSESSABLE gates (occluded lens, severe blur, stale/inaccurate GPS).
@@ -27,7 +27,7 @@ ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT_DIR)
 
 from engine.scene_simulator import render_rural_frame
-from engine.vision_physics import ViramVisionEngine, standard_baseline_detect
+from engine.vision_physics import NivisVisionEngine, standard_baseline_detect
 from engine.speed_physics import evaluate_speed_safety, GlareRecoveryAndHysteresis
 
 
@@ -120,7 +120,7 @@ def box_center_hit(pred: tuple[int, int, int, int] | None, gt: tuple[int, int, i
 
 def run_failsafe_verification() -> dict:
     """Deterministic unit checks for P0.2 UNASSESSABLE gates & asymmetric glare recovery."""
-    eng = ViramVisionEngine(fps=15.0)
+    eng = NivisVisionEngine(fps=15.0)
 
     # 1. Occluded / covered lens (near-zero variance)
     occluded = np.full((180, 320), 4.0, dtype=np.float32)
@@ -181,7 +181,7 @@ def run_benchmark(output_dir: str | None = None) -> dict:
     }
 
     print("=" * 102)
-    print(" VIRAM - CONTROLLED SYNTHETIC PHYSICS STRESS-TEST (DETERMINISTIC EDGE-CASE VERIFICATION)")
+    print(" NIVIS - CONTROLLED SYNTHETIC PHYSICS STRESS-TEST (DETERMINISTIC EDGE-CASE VERIFICATION)")
     print("=" * 102)
 
     for sc in SCENARIOS:
@@ -190,8 +190,8 @@ def run_benchmark(output_dir: str | None = None) -> dict:
         posted_limit = sc["posted_limit_kmh"]
         v_ms = sc["speed_kmh"] / 3.6
 
-        eng_t1 = ViramVisionEngine(fps=15.0)
-        eng_t2 = ViramVisionEngine(fps=15.0)
+        eng_t1 = NivisVisionEngine(fps=15.0)
+        eng_t2 = NivisVisionEngine(fps=15.0)
 
         first_base_m, first_t1_m, first_t2_m = 0.0, 0.0, 0.0
         hits_base, hits_t1, hits_t2 = 0, 0, 0
@@ -404,7 +404,7 @@ def save_charts(report: dict, output_dir: str | None = None):
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(13.8, 5.4), dpi=140)
     fig.patch.set_facecolor("#0b0f17")
     fig.suptitle(
-        "VIRAM: Controlled Synthetic Physics Stress-Test (Deterministic Edge-Case Verification)",
+        "NIVIS: Controlled Synthetic Physics Stress-Test (Deterministic Edge-Case Verification)",
         color="#f8fafc", fontsize=12.5, fontweight="bold", y=0.98,
     )
     for ax in (ax1, ax2):
@@ -421,8 +421,8 @@ def save_charts(report: dict, output_dir: str | None = None):
     t2_vals = [r["tier2_nir_first_detect_m"] for r in rows]
 
     ax1.bar(x - w, b_vals, width=w, label="Standard Raw RGB Baseline", color="#64748b")
-    ax1.bar(x, t1_vals, width=w, label="VIRAM Tier-1 (INR 0 Phone PoC)", color="#f59e0b")
-    ax1.bar(x + w, t2_vals, width=w, label="VIRAM Tier-2 (+INR 1,500 850nm Roadmap)", color="#10b981")
+    ax1.bar(x, t1_vals, width=w, label="NIVIS Tier-1 (INR 0 Phone PoC)", color="#f59e0b")
+    ax1.bar(x + w, t2_vals, width=w, label="NIVIS Tier-2 (+INR 1,500 850nm Roadmap)", color="#10b981")
     ax1.set_xticks(x)
     ax1.set_xticklabels(short_names, color="#e2e8f0")
     ax1.set_ylabel("First Reliable Detection Distance (m)", color="#e2e8f0", fontweight="bold")

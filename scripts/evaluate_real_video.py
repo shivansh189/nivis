@@ -1,5 +1,5 @@
 """
-VIRAM - Real Night Dashcam / Phone Video Verification CLI (P0.3).
+NIVIS - Real Night Dashcam / Phone Video Verification CLI (P0.3).
 
 Evaluates any real .mp4 dashcam/phone night clip (or extracted frame folder) using the
 exact engine/vision_physics.py and engine/speed_physics.py pipeline.
@@ -32,7 +32,7 @@ from PIL import Image, ImageDraw
 ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT_DIR)
 
-from engine.vision_physics import ViramVisionEngine
+from engine.vision_physics import NivisVisionEngine
 from engine.speed_physics import evaluate_speed_safety, GlareRecoveryAndHysteresis
 
 
@@ -187,7 +187,7 @@ def save_side_by_side_proof(
 
     # Panel headers
     draw.text((8, 6), f"RAW FRAME #{frame_idx} ({w}x{h})", fill=(226, 232, 240))
-    draw.text((w + 20, 6), f"VIRAM VEIL-SUBTRACTED ROI | MODE: {det.mode_used}", fill=(52, 211, 153))
+    draw.text((w + 20, 6), f"NIVIS VEIL-SUBTRACTED ROI | MODE: {det.mode_used}", fill=(52, 211, 153))
 
     # Draw ego-lane trapezoid on right panel
     hy = int(h * horizon_frac)
@@ -242,7 +242,7 @@ def evaluate_clip(
 
     resolved_out_dir = out_dir or os.path.join(ROOT_DIR, "results", "real_clip_frames")
     resolved_out_report = out_report or os.path.join(ROOT_DIR, "results", "real_indian_benchmark.json")
-    eng = ViramVisionEngine(fps=fps, horizon_frac=horizon_frac)
+    eng = NivisVisionEngine(fps=fps, horizon_frac=horizon_frac)
     hyst = GlareRecoveryAndHysteresis()
     os.makedirs(resolved_out_dir, exist_ok=True)
 
@@ -324,7 +324,7 @@ def evaluate_clip(
         json.dump(report, f, indent=2)
 
     print("=" * 84)
-    print(f" VIRAM Real-Video Evaluation Complete ({backend} | {total_frames} frames @ 480x270)")
+    print(f" NIVIS Real-Video Evaluation Complete ({backend} | {total_frames} frames @ 480x270)")
     print("=" * 84)
     print(f"  Latency (CPU)     : median = {report['latency_median_ms']} ms | p95 = {report['latency_p95_ms']} ms")
     print(f"  Visibility / OHI  : D_vis median = {report['d_vis_median_m']} m | OHI median = {report['ohi_median']}x (max {report['ohi_max']}x)")
@@ -337,7 +337,7 @@ def evaluate_clip(
 
 
 def main():
-    p = argparse.ArgumentParser(description="Evaluate real Indian night dashcam/phone video with VIRAM.")
+    p = argparse.ArgumentParser(description="Evaluate real Indian night dashcam/phone video with NIVIS.")
     p.add_argument("--input", required=True, help="Path to real .mp4 clip or directory of PNG/JPG frames.")
     p.add_argument("--speed", type=float, default=70.0, help="Constant vehicle speed in km/h (if no CSV).")
     p.add_argument("--speed-csv", default=None, help="Optional CSV with speed_kmh column.")
