@@ -268,36 +268,107 @@ function invalidateSessionMetrics() {
   pendingLogPayload = null;
 }
 
-// Navigation Tabs
-document.querySelectorAll("nav.tabs button").forEach((btn) => {
-  btn.addEventListener("click", () => {
-    const livePanel = document.getElementById("tab-live");
-    const wasLiveActive = Boolean(livePanel && livePanel.classList.contains("active"));
-    document.querySelectorAll("nav.tabs button").forEach((b) => b.classList.remove("active"));
-    document.querySelectorAll(".tab-panel").forEach((p) => p.classList.remove("active"));
-    btn.classList.add("active");
-    document.getElementById(btn.dataset.tab).classList.add("active");
-    if (btn.dataset.tab === "tab-map") {
-      initOrRefreshMap();
-    } else if (btn.dataset.tab === "tab-bench") {
-      loadBenchmarks();
-    } else if (btn.dataset.tab === "tab-live") {
-      if ((!wasLiveActive && !nightHudOpen) || liveTabPaused) {
-        liveTabPaused = false;
-        lastTickMs = null;
-        lastPhysicsTickMs = null;
-        lastVideoArrivalMs = null;
-        processor.resetTemporalStack();
-        hysteresis.reset();
-        if (inputMode === "camera" || inputMode === "video") {
-          invalidateSessionMetrics();
-        }
+// Navigation Tabs with Keyboard Accessibility & Per-Tab Scroll Restoration
+const tabScrollY = { "tab-live": 0, "tab-map": 0, "tab-bench": 0, "tab-hw": 0 };
+const tabButtons = Array.from(document.querySelectorAll("nav.tabs button"));
+
+function activateTab(btn, focusTab = false) {
+  const prevActive = document.querySelector(".tab-panel.active");
+  if (prevActive && prevActive.id) {
+    tabScrollY[prevActive.id] = typeof window.scrollY === "number" ? window.scrollY : 0;
+  }
+  const livePanel = document.getElementById("tab-live");
+  const wasLiveActive = Boolean(livePanel && livePanel.classList.contains("active"));
+  tabButtons.forEach((b) => {
+    b.classList.remove("active");
+    if (typeof b.setAttribute === "function") {
+      b.setAttribute("aria-selected", "false");
+      b.setAttribute("tabindex", "-1");
+    }
+  });
+  document.querySelectorAll(".tab-panel").forEach((p) => p.classList.remove("active"));
+  btn.classList.add("active");
+  if (typeof btn.setAttribute === "function") {
+    btn.setAttribute("aria-selected", "true");
+    btn.setAttribute("tabindex", "0");
+  }
+  if (focusTab && typeof btn.focus === "function") {
+    btn.focus();
+  }
+  const targetId = btn.dataset.tab;
+  const targetPanel = document.getElementById(targetId);
+  if (targetPanel) targetPanel.classList.add("active");
+  if (typeof window.scrollTo === "function") {
+    window.scrollTo(0, tabScrollY[targetId] || 0);
+  }
+  if (targetId === "tab-map") {
+    initOrRefreshMap();
+  } else if (targetId === "tab-bench") {
+    loadBenchmarks();
+  } else if (targetId === "tab-live") {
+    if ((!wasLiveActive && !nightHudOpen) || liveTabPaused) {
+      liveTabPaused = false;
+      lastTickMs = null;
+      lastPhysicsTickMs = null;
+      lastVideoArrivalMs = null;
+      processor.resetTemporalStack();
+      hysteresis.reset();
+      if (inputMode === "camera" || inputMode === "video") {
+        invalidateSessionMetrics();
       }
-      forcePhysicsRefresh = true;
-      scheduleNextTick(0);
+    }
+    forcePhysicsRefresh = true;
+    scheduleNextTick(0);
+  }
+}
+
+tabButtons.forEach((btn, idx) => {
+  btn.addEventListener("click", () => activateTab(btn, false));
+  btn.addEventListener("keydown", (e) => {
+    if (!tabButtons.length) return;
+    let nextIdx = null;
+    if (e.key === "ArrowRight") nextIdx = (idx + 1) % tabButtons.length;
+    else if (e.key === "ArrowLeft") nextIdx = (idx - 1 + tabButtons.length) % tabButtons.length;
+    else if (e.key === "Home") nextIdx = 0;
+    else if (e.key === "End") nextIdx = tabButtons.length - 1;
+    if (nextIdx !== null) {
+      e.preventDefault();
+      activateTab(tabButtons[nextIdx], true);
     }
   });
 });
+
+// Escape closes fullscreen Night Cockpit HUD cleanly
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && nightHudOpen) {
+    closeNightHud();
+  }
+});
+
+// Global UI Error Boundary (vanilla JS equivalent of React ErrorBoundary)
+function showUiErrorBoundary(reasonText) {
+  const box = document.getElementById("uiErrorBoundary");
+  const txt = document.getElementById("uiErrorBoundaryText");
+  if (txt && reasonText) {
+    txt.textContent = `Display guard caught an error (${String(reasonText).slice(0, 120)}). Core controls remain safe.`;
+  }
+  if (box) box.hidden = false;
+}
+
+const reloadInstBtn = document.getElementById("btnReloadInstrument");
+if (reloadInstBtn) {
+  reloadInstBtn.addEventListener("click", () => {
+    if (typeof window.location?.reload === "function") window.location.reload();
+  });
+}
+if (typeof window.addEventListener === "function") {
+  window.addEventListener("error", (ev) => {
+    showUiErrorBoundary(ev?.message || "runtime error");
+  });
+  window.addEventListener("unhandledrejection", (ev) => {
+    showUiErrorBoundary(ev?.reason?.message || ev?.reason || "async rejection");
+  });
+}
 
 speedSlider.addEventListener("input", () => {
   speedLabel.textContent = `${speedSlider.value} km/h`;
@@ -591,10 +662,25 @@ async function startCamera(deviceId = null) {
 document.getElementById("btnCamera").addEventListener("click", () => startCamera());
 cameraSelect.addEventListener("change", () => startCamera(cameraSelect.value));
 
-// Upload custom .MP4 dashcam clip
+// Upload custom .MP4 dashcam clip (with MIME type & size validation)
+const MAX_VIDEO_UPLOAD_BYTES = 250 * 1024 * 1024; // 250 MB safety cap for mobile memory
+const ALLOWED_VIDEO_EXT_RE = /\.(mp4|webm|mov|m4v|mkv)$/i;
+
 document.getElementById("videoUpload").addEventListener("change", async (e) => {
   const file = e.target.files?.[0];
   if (!file) return;
+  const mimeOk = typeof file.type === "string" && file.type.startsWith("video/");
+  const extOk = typeof file.name === "string" && ALLOWED_VIDEO_EXT_RE.test(file.name);
+  if (file.type && !mimeOk && !extOk) {
+    if (typeof alert === "function") alert("Unsupported file type. Please select an MP4, WebM, or MOV dashcam video.");
+    e.target.value = "";
+    return;
+  }
+  if (Number.isFinite(file.size) && file.size > MAX_VIDEO_UPLOAD_BYTES) {
+    if (typeof alert === "function") alert("Video exceeds 250 MB mobile memory limit. Please trim or use a shorter clip.");
+    e.target.value = "";
+    return;
+  }
   stopMedia();
   const reqId = cameraStartSeq;
   const nextUrl = URL.createObjectURL(file);
@@ -721,6 +807,59 @@ window.addEventListener("pagehide", () => {
   releaseWakeLock();
 });
 
+const inFlightGets = new Map();
+const MAX_DEAD_LETTER_LOGS = 20;
+const failedLogQueue = [];
+
+function dedupedGetJson(url, { timeoutMs = 8000, maxRetries = 2, baseDelayMs = 250 } = {}) {
+  if (inFlightGets.has(url)) {
+    return inFlightGets.get(url);
+  }
+  const promise = (async () => {
+    let lastErr = null;
+    for (let attempt = 0; attempt <= maxRetries; attempt++) {
+      try {
+        const res = await fetchWithTimeout(url, {}, timeoutMs);
+        if (res.ok) {
+          const data = await res.json();
+          return { ok: true, status: res.status, data };
+        }
+        // Retry only transient 5xx gateway/overload responses
+        if (res.status !== 502 && res.status !== 503 && res.status !== 504) {
+          return { ok: false, status: res.status, data: null };
+        }
+        lastErr = new Error(`HTTP ${res.status}`);
+      } catch (err) {
+        lastErr = err;
+      }
+      if (attempt < maxRetries) {
+        const delay = baseDelayMs * Math.pow(2, attempt) + Math.floor(Math.random() * 60);
+        await new Promise((r) => setTimeout(r, delay));
+      }
+    }
+    return { ok: false, status: 0, error: lastErr, data: null };
+  })().finally(() => {
+    inFlightGets.delete(url);
+  });
+  inFlightGets.set(url, promise);
+  return promise;
+}
+
+function enqueueFailedLog(payload) {
+  if (!payload || !payload.idempotency_key) return;
+  if (failedLogQueue.some((p) => p.idempotency_key === payload.idempotency_key)) return;
+  if (failedLogQueue.length >= MAX_DEAD_LETTER_LOGS) failedLogQueue.shift();
+  failedLogQueue.push(payload);
+}
+
+function purgeGpsFromDeadLetterQueue() {
+  for (let i = failedLogQueue.length - 1; i >= 0; i--) {
+    if (isGpsBearingPayload(failedLogQueue[i])) {
+      failedLogQueue.splice(i, 1);
+    }
+  }
+}
+
 function setLogBtnStatus(text, resetAfterMs = 2200) {
   const btn = document.getElementById("btnLogSanjaya");
   if (logLabelTimer !== null) {
@@ -731,7 +870,15 @@ function setLogBtnStatus(text, resetAfterMs = 2200) {
   if (resetAfterMs > 0) {
     logLabelTimer = setTimeout(() => {
       logLabelTimer = null;
-      btn.textContent = pendingLogPayload ? "Retry Failed Log -> Sanjaya" : "Log Glare Spot -> Sanjaya";
+      if (pendingLogPayload) {
+        btn.textContent = failedLogQueue.length > 1
+          ? `Retry Failed Logs (${failedLogQueue.length}) -> Sanjaya`
+          : "Retry Failed Log -> Sanjaya";
+      } else if (failedLogQueue.length > 0) {
+        btn.textContent = `Replay Queued Logs (${failedLogQueue.length}) -> Sanjaya`;
+      } else {
+        btn.textContent = "Log Glare Spot -> Sanjaya";
+      }
     }, resetAfterMs);
   }
 }
@@ -824,6 +971,11 @@ if (gpsConsentCheckbox) {
       }
       if (isGpsBearingPayload(pendingLogPayload)) {
         pendingLogPayload = null;
+        revoked = true;
+      }
+      const prevDlqLen = failedLogQueue.length;
+      purgeGpsFromDeadLetterQueue();
+      if (failedLogQueue.length !== prevDlqLen) {
         revoked = true;
       }
       if (revoked) {
@@ -925,7 +1077,8 @@ document.getElementById("btnLogSanjaya").addEventListener("click", async () => {
         pendingLogPayload = null;
         setLogBtnStatus(res.status === 409 ? "GPS consent revoked - cancelled" : `Log rejected (${res.status})`);
       } else {
-        setLogBtnStatus(`Log failed (${res.status}) - retry`);
+        enqueueFailedLog(payload);
+        setLogBtnStatus(`Log failed (${res.status}) - queued for retry`);
       }
       return;
     }
@@ -941,6 +1094,8 @@ document.getElementById("btnLogSanjaya").addEventListener("click", async () => {
       return;
     }
     pendingLogPayload = null;
+    const dlqIdx = failedLogQueue.findIndex((p) => p.idempotency_key === payload.idempotency_key);
+    if (dlqIdx !== -1) failedLogQueue.splice(dlqIdx, 1);
     if (out.status === "duplicate") {
       setLogBtnStatus(`Already logged #${out.total_live_logs}`);
     } else {
@@ -952,7 +1107,8 @@ document.getElementById("btnLogSanjaya").addEventListener("click", async () => {
       pendingLogPayload = null;
       setLogBtnStatus("GPS consent revoked - log cancelled");
     } else {
-      setLogBtnStatus("Log failed - retry");
+      enqueueFailedLog(payload);
+      setLogBtnStatus("Log failed - queued for retry");
     }
   } finally {
     if (activeLogAbortController === controller) {
@@ -1827,24 +1983,18 @@ async function initOrRefreshMap() {
   if (cachedCorridors.length === 0) {
     renderTableSkeleton(tbody, 6, 4);
   }
-  let corridors;
-  try {
-    const res = await fetchWithTimeout("/api/corridors", {}, 8000);
-    if (!res.ok) {
-      if (cachedCorridors.length === 0) {
-        renderTableEmptyState(tbody, 6, `Corridor data unavailable (HTTP ${res.status}).`);
-      }
-      return;
-    }
-    const data = await res.json();
-    corridors = Array.isArray(data?.corridors) ? data.corridors : [];
-  } catch {
+  const result = await dedupedGetJson("/api/corridors", { timeoutMs: 8000, maxRetries: 2 });
+  if (reqId !== mapRefreshSeq) return;
+  if (!result.ok) {
     if (cachedCorridors.length === 0) {
-      renderTableEmptyState(tbody, 6, "Offline: corridor audit API unreachable.");
+      const msg = result.status
+        ? `Corridor data unavailable (HTTP ${result.status}).`
+        : "Offline: corridor audit API unreachable.";
+      renderTableEmptyState(tbody, 6, msg, "Retry", () => initOrRefreshMap());
     }
     return;
   }
-  if (reqId !== mapRefreshSeq) return;
+  const corridors = Array.isArray(result.data?.corridors) ? result.data.corridors : [];
   cachedCorridors = corridors;
 
   const mapDiv = document.getElementById("sanjayaMap");
@@ -1897,27 +2047,77 @@ async function initOrRefreshMap() {
   renderCorridorTable(corridors, corridorSearchInput ? corridorSearchInput.value : "");
 }
 
-// TAB 3: Controlled Synthetic & Real Indian Road Benchmark Loader
+// TAB 3: Parallel Controlled Synthetic & Real Indian Road Benchmark Loader
 async function loadBenchmarks() {
   const synthTbody = document.querySelector("#benchTable tbody");
   const realTbody = document.querySelector("#realBenchTable tbody");
+  const realPill = document.getElementById("realBenchPill");
   renderTableSkeleton(synthTbody, 7, 4);
   if (realTbody) renderTableSkeleton(realTbody, 6, 4);
 
-  let data;
-  try {
-    const res = await fetchWithTimeout("/api/benchmark", {}, 8000);
-    if (!res.ok) {
-      document.getElementById("benchCpuPill").textContent = `Benchmark unavailable (HTTP ${res.status})`;
-      renderTableEmptyState(synthTbody, 7, `Synthetic benchmark unavailable (HTTP ${res.status}).`);
-      return;
+  // Run synthetic + real Indian road benchmark requests in parallel (deduped with exponential backoff)
+  const [synthRes, realRes] = await Promise.all([
+    dedupedGetJson("/api/benchmark", { timeoutMs: 8000, maxRetries: 2 }),
+    realPill && realTbody
+      ? dedupedGetJson("/api/benchmark/real", { timeoutMs: 8000, maxRetries: 2 })
+      : Promise.resolve(null),
+  ]);
+
+  if (realPill && realTbody && realRes) {
+    if (!realRes.ok) {
+      realPill.textContent = realRes.status ? `IDD-AW unavailable (HTTP ${realRes.status})` : "IDD-AW offline";
+      renderTableEmptyState(
+        realTbody,
+        6,
+        realRes.status
+          ? `Real IDD-AW benchmark unavailable (HTTP ${realRes.status}).`
+          : "Offline: real IDD-AW metrics live in results/real_indian_benchmark.json.",
+        "Retry",
+        () => loadBenchmarks(),
+      );
+    } else {
+      const rData = realRes.data;
+      const ov = rData && rData.overall_summary;
+      const byCond = rData && rData.by_condition;
+      if (ov && byCond && typeof byCond === "object") {
+        realPill.textContent = `${ov.total_frames_evaluated} frames | median ${ov.latency_median_ms} ms (p95 ${ov.latency_p95_ms} ms)`;
+        const order = ["night", "dusk", "rain", "daytime"];
+        const rRows = order.filter((k) => byCond[k]).map((k) => {
+          const c = byCond[k];
+          const tr = makeEl("tr");
+          tr.append(
+            makeEl("td", k.charAt(0).toUpperCase() + k.slice(1)),
+            makeEl("td", String(c.frames_evaluated)),
+            makeEl("td", `${c.latency_median_ms} / ${c.latency_p95_ms} ms`),
+            makeEl("td", `${c.glare_activation_rate_pct}%`),
+            makeEl("td", `${c.d_vis_median_m} m / ${c.ohi_median}x`),
+            makeEl("td", `${c.hud_advisory_median_kmh} km/h (${c.assumed_speed_kmh} / ${c.assumed_posted_limit_kmh} km/h)`),
+          );
+          return tr;
+        });
+        realTbody.replaceChildren(...rRows);
+      } else {
+        renderTableEmptyState(realTbody, 6, "Real IDD-AW benchmark data invalid.", "Retry", () => loadBenchmarks());
+      }
     }
-    data = await res.json();
-  } catch {
-    document.getElementById("benchCpuPill").textContent = "Benchmark unavailable (offline)";
-    renderTableEmptyState(synthTbody, 7, "Offline: run `python scripts/benchmark_failures.py` locally to inspect CLI output.");
+  }
+
+  if (!synthRes.ok) {
+    document.getElementById("benchCpuPill").textContent = synthRes.status
+      ? `Benchmark unavailable (HTTP ${synthRes.status})`
+      : "Benchmark unavailable (offline)";
+    renderTableEmptyState(
+      synthTbody,
+      7,
+      synthRes.status
+        ? `Synthetic benchmark unavailable (HTTP ${synthRes.status}).`
+        : "Offline: run `python scripts/benchmark_failures.py` locally to inspect CLI output.",
+      "Retry",
+      () => loadBenchmarks(),
+    );
     return;
   }
+  const data = synthRes.data;
   if (
     !data ||
     !data.summary ||
@@ -1926,7 +2126,7 @@ async function loadBenchmarks() {
     !Array.isArray(data.summary.honest_limitations)
   ) {
     document.getElementById("benchCpuPill").textContent = "Benchmark unavailable (invalid data)";
-    renderTableEmptyState(synthTbody, 7, "Benchmark response could not be validated.");
+    renderTableEmptyState(synthTbody, 7, "Benchmark response could not be validated.", "Retry", () => loadBenchmarks());
     return;
   }
   document.getElementById("benchCpuPill").textContent =
@@ -1985,43 +2185,4 @@ async function loadBenchmarks() {
 
   const limitsList = document.getElementById("honestLimitsList");
   limitsList.replaceChildren(...data.summary.honest_limitations.map((x) => makeEl("li", x)));
-
-  // Also load separate Real Indian Road (IDD-AW) benchmark if DOM container exists
-  const realPill = document.getElementById("realBenchPill");
-  if (realPill && realTbody) {
-    try {
-      const rRes = await fetchWithTimeout("/api/benchmark/real", {}, 8000);
-      if (!rRes.ok) {
-        realPill.textContent = `IDD-AW unavailable (HTTP ${rRes.status})`;
-        renderTableEmptyState(realTbody, 6, `Real IDD-AW benchmark unavailable (HTTP ${rRes.status}).`);
-      } else {
-        const rData = await rRes.json();
-        const ov = rData && rData.overall_summary;
-        const byCond = rData && rData.by_condition;
-        if (ov && byCond && typeof byCond === "object") {
-          realPill.textContent = `${ov.total_frames_evaluated} frames | median ${ov.latency_median_ms} ms (p95 ${ov.latency_p95_ms} ms)`;
-          const order = ["night", "dusk", "rain", "daytime"];
-          const rRows = order.filter((k) => byCond[k]).map((k) => {
-            const c = byCond[k];
-            const tr = makeEl("tr");
-            tr.append(
-              makeEl("td", k.charAt(0).toUpperCase() + k.slice(1)),
-              makeEl("td", String(c.frames_evaluated)),
-              makeEl("td", `${c.latency_median_ms} / ${c.latency_p95_ms} ms`),
-              makeEl("td", `${c.glare_activation_rate_pct}%`),
-              makeEl("td", `${c.d_vis_median_m} m / ${c.ohi_median}x`),
-              makeEl("td", `${c.hud_advisory_median_kmh} km/h (${c.assumed_speed_kmh} / ${c.assumed_posted_limit_kmh} km/h)`),
-            );
-            return tr;
-          });
-          realTbody.replaceChildren(...rRows);
-        } else {
-          renderTableEmptyState(realTbody, 6, "Real IDD-AW benchmark data invalid.");
-        }
-      }
-    } catch {
-      realPill.textContent = "IDD-AW offline";
-      renderTableEmptyState(realTbody, 6, "Offline: real IDD-AW metrics live in results/real_indian_benchmark.json.");
-    }
-  }
 }

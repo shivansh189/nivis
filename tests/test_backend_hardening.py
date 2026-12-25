@@ -540,6 +540,34 @@ class TestBackendHardeningHTTP(unittest.TestCase):
         self.assertEqual(body_304, b"")
         self._assert_security_headers(r_304.headers)
 
+    def test_csrf_sec_fetch_site_hsts_and_static_cache_control(self):
+        # Sec-Fetch-Site: cross-site on POST must be blocked with 403
+        r_csrf, _ = self._request(
+            "POST",
+            "/api/physics",
+            {"speed_kmh": 60},
+            {"Sec-Fetch-Site": "cross-site"},
+        )
+        self.assertEqual(r_csrf.status, 403)
+
+        # Referrer-Policy and Permissions-Policy present alongside static Cache-Control
+        r_js, _ = self._request("GET", "/js/nivis_engine.js")
+        self.assertEqual(r_js.status, 200)
+        self.assertEqual(r_js.getheader("Referrer-Policy"), "no-referrer")
+        self.assertIn("camera=(self)", r_js.getheader("Permissions-Policy") or "")
+        self.assertEqual(r_js.getheader("Cache-Control"), "public, max-age=300")
+        self.assertIsNone(r_js.getheader("Strict-Transport-Security"))
+
+        r_sw, _ = self._request("GET", "/sw.js")
+        self.assertEqual(r_sw.status, 200)
+        self.assertEqual(r_sw.getheader("Cache-Control"), "no-cache")
+
+        # When served over HTTPS (NIVIS_EXTERNAL_SCHEME=https), HSTS header is emitted
+        with mock.patch.dict(os.environ, {"NIVIS_EXTERNAL_SCHEME": "https"}, clear=False):
+            r_https, _ = self._request("GET", "/api/health")
+            self.assertEqual(r_https.status, 200)
+            self.assertIn("max-age=31536000", r_https.getheader("Strict-Transport-Security") or "")
+
 
 if __name__ == "__main__":
     unittest.main()

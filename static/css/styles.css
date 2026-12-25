@@ -1075,6 +1075,48 @@ tbody tr:hover td {
   font-size: 12px;
 }
 
+.btn:active:not(:disabled),
+.seg-btn:active:not(:disabled),
+nav.tabs button:active {
+  transform: translateY(1px);
+}
+
+.btn:focus-visible,
+.seg-btn:focus-visible,
+nav.tabs button:focus-visible,
+select:focus-visible,
+input:focus-visible {
+  outline: 2px solid var(--copper-text);
+  outline-offset: 2px;
+}
+
+.error-boundary {
+  max-width: 1360px;
+  margin: 8px auto 0;
+  padding: 10px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  background: var(--danger-ground);
+  border: 1px solid var(--danger);
+  color: var(--danger-text);
+  font-size: 12.5px;
+}
+
+.error-boundary[hidden] {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn:active:not(:disabled),
+  .seg-btn:active:not(:disabled),
+  nav.tabs button:active {
+    transform: none;
+  }
+}
+
 /* Separate OLED Night Cockpit HUD (#000000 + AA/AAA red-spectrum only) */
 #nightCockpit {
   display: none;

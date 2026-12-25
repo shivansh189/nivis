@@ -20,17 +20,22 @@
       </div>
       <p class="brand-sub">Night Visibility &amp; IRC Stopping-Distance Instrument</p>
     </div>
-    <nav class="tabs" aria-label="Primary sections">
-      <button class="active" data-tab="tab-live">Live</button>
-      <button data-tab="tab-map">Map</button>
-      <button data-tab="tab-bench">Tests</button>
-      <button data-tab="tab-hw">Spec</button>
+    <nav class="tabs" role="tablist" aria-label="Primary sections">
+      <button id="tabBtnLive" class="active" role="tab" aria-selected="true" aria-controls="tab-live" tabindex="0" data-tab="tab-live">Live</button>
+      <button id="tabBtnMap" role="tab" aria-selected="false" aria-controls="tab-map" tabindex="-1" data-tab="tab-map">Map</button>
+      <button id="tabBtnBench" role="tab" aria-selected="false" aria-controls="tab-bench" tabindex="-1" data-tab="tab-bench">Tests</button>
+      <button id="tabBtnHw" role="tab" aria-selected="false" aria-controls="tab-hw" tabindex="-1" data-tab="tab-hw">Spec</button>
     </nav>
   </header>
 
+  <div id="uiErrorBoundary" class="error-boundary" role="alert" aria-live="assertive" hidden>
+    <span id="uiErrorBoundaryText">An unexpected display error occurred. Core telemetry paused safely.</span>
+    <button id="btnReloadInstrument" type="button" class="btn">Reload Instrument</button>
+  </div>
+
   <main>
     <!-- TAB 1: PRIMARY FIELD INSTRUMENT -->
-    <section id="tab-live" class="tab-panel active">
+    <section id="tab-live" class="tab-panel active" role="tabpanel" aria-labelledby="tabBtnLive">
       <!-- BAND 1: PRIMARY DECISION READOUT (Q1, Q2, Q3) -->
       <div class="instrument-band">
         <div class="primary-readout">
@@ -226,7 +231,7 @@
     </section>
 
     <!-- TAB 2: ODISHA NIGHT-GLARE AUDIT MAP (COERS SANJAYA + OFFLINE FALLBACK) -->
-    <section id="tab-map" class="tab-panel">
+    <section id="tab-map" class="tab-panel" role="tabpanel" aria-labelledby="tabBtnMap">
       <div class="panel">
         <div class="panel-head">
           <span>Odisha Rural Night-Glare Audit Map (NH-16 &amp; Untolled SHs)</span>
@@ -274,7 +279,7 @@
     </section>
 
     <!-- TAB 3: REAL INDIAN ROAD VERIFICATION & SYNTHETIC PHYSICS STRESS-TEST -->
-    <section id="tab-bench" class="tab-panel">
+    <section id="tab-bench" class="tab-panel" role="tabpanel" aria-labelledby="tabBtnBench">
       <div class="panel">
         <div class="panel-head">
           <span>Real-World Indian Road Verification (IDD-AW, 157 Genuine Frames)</span>
@@ -355,7 +360,7 @@
     </section>
 
     <!-- TAB 4: TIER-2 850nm OPTICAL EXTENSION / HARDWARE ROADMAP -->
-    <section id="tab-hw" class="tab-panel">
+    <section id="tab-hw" class="tab-panel" role="tabpanel" aria-labelledby="tabBtnHw">
       <div class="panel">
         <div class="panel-head">
           <span>Tier-2 Optical Extension / Hardware Roadmap: INR 1,500 850 nm NIR Pod</span>

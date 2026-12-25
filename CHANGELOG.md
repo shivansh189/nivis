@@ -2,6 +2,14 @@
 
 All notable releases of **NIVIS** (*Night Infrared Visibility & IRC Speed*) are documented here.
 
+## [v1.1.0] - 2026-12-26
+
+### Added
+- **Faster Client & Caching:** Parallel benchmark fetching (`Promise.all`), in-flight GET request deduplication, exponential-backoff retries (`dedupedGetJson`), and browser `Cache-Control` headers (`no-cache` for HTML/SW, `max-age=300` for static assets).
+- **Accessibility & UX Resilience:** ARIA `tablist`/`tab`/`tabpanel` keyboard navigation (`ArrowLeft`, `ArrowRight`, `Home`, `End`), `Escape` to exit Night Cockpit HUD, `:focus-visible` copper outlines, per-tab scroll position restoration, tactile button press feedback, error states with `Retry` buttons, and a global vanilla-JS UI error boundary (`#uiErrorBoundary`).
+- **Security & Privacy Hardening:** `Sec-Fetch-Site: cross-site` CSRF defense on `POST`, `Referrer-Policy: no-referrer`, `Permissions-Policy`, conditional HSTS (`Strict-Transport-Security`) when served over HTTPS, client-side video upload MIME/extension and 250 MB size validation, and a consent-aware client failed-log dead-letter queue.
+- **Reliability & Load Testing:** Graceful `SIGTERM`/`SIGINT` server shutdown draining active worker threads, structured JSON access logs enabled cleanly, and a zero-dependency local load test (`scripts/load_test.py`: 200 concurrent mixed requests at 188.6 req/s, p50 20.6 ms, p95 40.8 ms, 0 errors).
+
 ## [v1.0.0] - 2026-12-26
 
 ### Added

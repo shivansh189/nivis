@@ -15,6 +15,7 @@ import json
 import os
 import re
 import secrets
+import signal
 import sys
 import math
 import socket
@@ -97,6 +98,8 @@ CONTENT_SECURITY_POLICY = "; ".join([
 SECURITY_HEADERS = {
     "X-Content-Type-Options": "nosniff",
     "X-Frame-Options": "DENY",
+    "Referrer-Policy": "no-referrer",
+    "Permissions-Policy": "camera=(self), geolocation=(self), microphone=(), payment=()",
     "Content-Security-Policy": CONTENT_SECURITY_POLICY,
 }
 
@@ -703,6 +706,10 @@ class NivisHandler(SimpleHTTPRequestHandler):
         if not host_header or host_header not in self._allowed_hosts():
             return False, "Disallowed Host header (DNS rebinding protection)"
 
+        fetch_site = (self.headers.get("Sec-Fetch-Site") or "").strip().lower()
+        if fetch_site == "cross-site":
+            return False, "Cross-site POST rejected (CSRF protection)"
+
         origin = self.headers.get("Origin")
         if origin is not None:
             origin_clean = origin.strip()
@@ -820,13 +827,32 @@ class NivisHandler(SimpleHTTPRequestHandler):
             except OSError:
                 pass
 
+    def _static_cache_control(self) -> str | None:
+        raw_path = (getattr(self, "path", "") or "").split("?", 1)[0]
+        if raw_path in ("", "/", "/index.html", "/sw.js"):
+            return "no-cache"
+        if raw_path.startswith(("/css/", "/js/", "/audio/")) or raw_path in ("/icon.svg", "/manifest.json"):
+            return "public, max-age=300"
+        return None
+
     def end_headers(self):
         for hk, hv in SECURITY_HEADERS.items():
             self.send_header(hk, hv)
+        if self._expected_scheme() == "https" or os.environ.get("NIVIS_FORCE_HTTPS", "").strip() == "1":
+            self.send_header("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
         if self._request_id:
             self.send_header("X-Request-Id", self._request_id)
         if self._response_started:
             self.send_header("X-Response-Time-Ms", f"{self._last_latency_ms:.2f}")
+        existing_hdrs = {
+            line.split(b":", 1)[0].strip().lower()
+            for line in getattr(self, "_headers_buffer", [])
+            if b":" in line
+        }
+        if b"cache-control" not in existing_hdrs:
+            cc = self._static_cache_control()
+            if cc:
+                self.send_header("Cache-Control", cc)
         super().end_headers()
 
     def _client_rate_limit_key(self) -> str:
@@ -1396,24 +1422,43 @@ class NivisHandler(SimpleHTTPRequestHandler):
 
         self.send_error(404, "Endpoint not found")
 
-    def log_message(self, format, *args):
-        # Clean concise server logs
-        pass
-
 
 def main():
     port = int(os.environ.get("PORT", "8000"))
     server = BoundedThreadingHTTPServer(("0.0.0.0", port), NivisHandler)
+    shutdown_started = threading.Event()
+
+    def _graceful_stop(signum=None, _frame=None):
+        if shutdown_started.is_set():
+            return
+        shutdown_started.set()
+        threading.Thread(target=server.shutdown, daemon=True).start()
+
+    for sig_name in ("SIGINT", "SIGTERM"):
+        sig = getattr(signal, sig_name, None)
+        if sig is not None:
+            try:
+                signal.signal(sig, _graceful_stop)
+            except (OSError, ValueError):
+                pass
+
     print("=" * 72)
     print(f" NIVIS Offline Mobile PWA & Audit Server running! (workers={MAX_CONCURRENT_WORKERS})")
     print(f"   -> Open on this PC : http://localhost:{port}")
     print(f"   -> Open on Phone   : http://<your-local-wifi-ip>:{port}")
-    print(f"   -> Press Ctrl+C to stop")
+    print(f"   -> Health & p95    : http://localhost:{port}/api/health")
+    print(f"   -> Press Ctrl+C to stop gracefully")
     print("=" * 72)
     try:
-        server.serve_forever()
+        server.serve_forever(poll_interval=0.25)
     except KeyboardInterrupt:
-        print("\nShutting down NIVIS server.")
+        pass
+    finally:
+        print("\nGracefully shutting down NIVIS server (draining in-flight requests)...")
+        try:
+            server._executor.shutdown(wait=True)
+        except Exception:
+            pass
         server.server_close()
 
 
