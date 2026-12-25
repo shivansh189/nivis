@@ -236,19 +236,61 @@ export class AlertHysteresisController {
 
 export class OnDeviceViramProcessor {
   constructor(width = 480, height = 270) {
+    this.w = 0;
+    this.h = 0;
+    this.size = 0;
+    this.scale = 1.0;
+    this.gxN = 12;
+    this.gyN = 7;
+    this.gridLen = this.gxN * this.gyN;
+    this.cellScore = new Float32Array(this.gridLen);
+    this.cellCount = new Int32Array(this.gridLen);
+    this.cellMinX = new Int32Array(this.gridLen);
+    this.cellMinY = new Int32Array(this.gridLen);
+    this.cellMaxX = new Int32Array(this.gridLen);
+    this.cellMaxY = new Int32Array(this.gridLen);
+    this.pitchCurr = new Float32Array(0);
+    this.pitchPrev = new Float32Array(0);
+    this._ensureBuffers(width, height);
+    this.ringCount = 0;
+    this.ringIdx = 0;
+    this.hasPrev = false;
+    this.smoothedGlare = 0.0;
+    this.prevWidthPx = null;
+    this.persistCount = 0;
+  }
+
+  _ensureBuffers(width, height) {
+    if (this.w === width && this.h === height && this.curr && this.curr.length === width * height) {
+      return;
+    }
     this.w = width;
     this.h = height;
     this.size = width * height;
     this.scale = width / 320.0;
+    this.curr = new Float32Array(this.size);
     this.ring = [new Float32Array(this.size), new Float32Array(this.size), new Float32Array(this.size)];
-    this.ringCount = 0;
-    this.ringIdx = 0;
     this.prevLuma = new Float32Array(this.size);
-    this.hasPrev = false;
     this.stacked = new Float32Array(this.size);
     this.deglared = new Float32Array(this.size);
     this.rowPrefix = new Float32Array(width + 1);
+    this.expX = new Float32Array(width);
+    const pitchLen = Math.max(0, Math.floor(height * 0.56) - Math.floor(height * 0.28));
+    this.pitchCurr = new Float32Array(pitchLen);
+    this.pitchPrev = new Float32Array(pitchLen);
+    this.ringCount = 0;
+    this.ringIdx = 0;
+    this.hasPrev = false;
     this.smoothedGlare = 0.0;
+    this.prevWidthPx = null;
+    this.persistCount = 0;
+  }
+
+  resetTemporalStack() {
+    // Discard stale frame-stack/motion history after long gaps while preserving smoothedGlare conservatively
+    this.ringCount = 0;
+    this.ringIdx = 0;
+    this.hasPrev = false;
     this.prevWidthPx = null;
     this.persistCount = 0;
   }
@@ -316,11 +358,15 @@ export class OnDeviceViramProcessor {
     return { unassessable: false, reason: null, frameStd: +frameStd.toFixed(1), lapVar: +lapVar.toFixed(1) };
   }
 
-  processFrame(rgbaData, { sensorTier = "tier1_phone_rgb", weather = "dry", fps = 15, horizonFrac = 0.43 } = {}) {
+  processFrame(rgbaData, { sensorTier = "tier1_phone_rgb", weather = "dry", fps = 15, horizonFrac = 0.43, width = this.w, height = this.h } = {}) {
     const t0 = performance.now();
+    this._ensureBuffers(width, height);
     const w = this.w, h = this.h;
+    if (!rgbaData || rgbaData.length < this.size * 4) {
+      throw new RangeError(`Expected RGBA buffer of at least ${this.size * 4} bytes for ${w}x${h}`);
+    }
     const hf = Math.max(0.35, Math.min(0.65, horizonFrac));
-    const curr = new Float32Array(this.size);
+    const curr = this.curr;
 
     for (let i = 0, p = 0; i < this.size; i++, p += 4) {
       curr[i] = 0.299 * rgbaData[p] + 0.587 * rgbaData[p + 1] + 0.114 * rgbaData[p + 2];
@@ -376,7 +422,11 @@ export class OnDeviceViramProcessor {
     if (this.hasPrev && !wiperRejected) {
       const y0 = Math.floor(h * 0.28), y1 = Math.floor(h * 0.56);
       const n = y1 - y0;
-      const pc = new Float32Array(n), pp = new Float32Array(n);
+      if (this.pitchCurr.length !== n) {
+        this.pitchCurr = new Float32Array(n);
+        this.pitchPrev = new Float32Array(n);
+      }
+      const pc = this.pitchCurr, pp = this.pitchPrev;
       let mc = 0, mp = 0;
       for (let r = 0; r < n; r++) {
         let sc = 0, sp = 0;
@@ -474,7 +524,7 @@ export class OnDeviceViramProcessor {
 
     if (veilStrength > 4.0) {
       // Fast separable Gaussian veil subtraction (expX * expY) -> <1.5ms at 480x270!
-      const expX = new Float32Array(w);
+      const expX = this.expX;
       for (let x = 0; x < w; x++) expX[x] = Math.exp(-((x - hlX) * (x - hlX)) * invTwoSig2);
       for (let y = 0; y < h; y++) {
         const off = y * w;
@@ -584,13 +634,22 @@ export class OnDeviceViramProcessor {
       thresh = 11.0;
     }
 
-    const gxN = 12, gyN = 7;
+    const gxN = this.gxN, gyN = this.gyN;
     const rxMin = Math.floor(vx - w * 0.16), rxMax = Math.floor(vx + w * 0.39);
     const rw = Math.max(1, rxMax - rxMin), rh = Math.max(1, y1 - y0);
     const cellW = rw / gxN, cellH = rh / gyN;
-    const cellScore = new Float32Array(gxN * gyN);
-    const cellCount = new Int32Array(gxN * gyN);
-    const cellBounds = Array.from({ length: gxN * gyN }, () => [9999, 9999, 0, 0]);
+    const cellScore = this.cellScore;
+    const cellCount = this.cellCount;
+    const cellMinX = this.cellMinX;
+    const cellMinY = this.cellMinY;
+    const cellMaxX = this.cellMaxX;
+    const cellMaxY = this.cellMaxY;
+    cellScore.fill(0);
+    cellCount.fill(0);
+    cellMinX.fill(9999);
+    cellMinY.fill(9999);
+    cellMaxX.fill(0);
+    cellMaxY.fill(0);
     const prefix = this.rowPrefix;
 
     for (let y = y0; y < y1; y += 2) {
@@ -631,11 +690,10 @@ export class OnDeviceViramProcessor {
           const ci = gy * gxN + gx;
           cellScore[ci] += anom;
           cellCount[ci]++;
-          const b = cellBounds[ci];
-          if (x < b[0]) b[0] = x;
-          if (y < b[1]) b[1] = y;
-          if (x > b[2]) b[2] = x;
-          if (y > b[3]) b[3] = y;
+          if (x < cellMinX[ci]) cellMinX[ci] = x;
+          if (y < cellMinY[ci]) cellMinY[ci] = y;
+          if (x > cellMaxX[ci]) cellMaxX[ci] = x;
+          if (y > cellMaxY[ci]) cellMaxY[ci] = y;
         }
       }
     }
@@ -660,11 +718,10 @@ export class OnDeviceViramProcessor {
           if (cellCount[ni] >= 2) {
             totalCnt += cellCount[ni];
             totalScore += cellScore[ni];
-            const b = cellBounds[ni];
-            if (b[0] < bx0) bx0 = b[0];
-            if (b[1] < by0) by0 = b[1];
-            if (b[2] > bx1) bx1 = b[2];
-            if (b[3] > by1) by1 = b[3];
+            if (cellMinX[ni] < bx0) bx0 = cellMinX[ni];
+            if (cellMinY[ni] < by0) by0 = cellMinY[ni];
+            if (cellMaxX[ni] > bx1) bx1 = cellMaxX[ni];
+            if (cellMaxY[ni] > by1) by1 = cellMaxY[ni];
           }
         }
       }
@@ -696,6 +753,7 @@ export class OnDeviceViramProcessor {
             wiperRejected: false,
           };
         }
+        return { detected: false, bbox: null, confidence: 0, distanceM: null, ttcSec: null, modeUsed, wiperRejected: false };
       }
     }
 
