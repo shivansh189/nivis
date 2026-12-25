@@ -641,6 +641,49 @@ class TestBackendHardeningHTTP(unittest.TestCase):
         self.assertEqual(tel_out["status"], "recorded")
         self.assertGreaterEqual(tel_out["client_errors"], 1)
 
+    def test_imu_roughness_friction_and_proactive_near_miss(self):
+        # 1. /api/physics friction derating on rough rural pavement
+        r_smooth, b_smooth = self._request(
+            "POST",
+            "/api/physics",
+            {"speed_kmh": 78, "glare_index": 0.5, "weather": "dry", "road_roughness_index": 0.0},
+        )
+        r_rough, b_rough = self._request(
+            "POST",
+            "/api/physics",
+            {"speed_kmh": 78, "glare_index": 0.5, "weather": "dry", "road_roughness_index": 0.85},
+        )
+        self.assertEqual((r_smooth.status, r_rough.status), (200, 200))
+        d_s, d_r = json.loads(b_smooth), json.loads(b_rough)
+        self.assertEqual(d_s["pavement_condition"], "SMOOTH")
+        self.assertEqual(d_r["pavement_condition"], "SEVERE_ROUGH")
+        self.assertLess(d_r["effective_mu"], d_s["effective_mu"])
+        self.assertGreater(d_r["stopping_distance_m"], d_s["stopping_distance_m"] + 15.0)
+        self.assertLess(d_r["safe_speed_kmh"], d_s["safe_speed_kmh"])
+
+        # Invalid roughness rejected with 400
+        r_bad, _ = self._request("POST", "/api/physics", {"speed_kmh": 60, "road_roughness_index": 1.5})
+        self.assertEqual(r_bad.status, 400)
+
+        # 2. Compound Near-Miss (OHI > 1.15 + harsh brake >= 0.40g + rough road >= 0.45) exported in Sanjaya GeoJSON
+        nm_payload = _sim_payload("nm-compound-1")
+        nm_payload.update({"ohi": 2.15, "road_roughness_index": 0.75, "harsh_brake_g": 0.48})
+        r_log, b_log = self._request("POST", "/api/sanjaya/log", nm_payload)
+        self.assertEqual(r_log.status, 200)
+        ev = json.loads(b_log)["event"]
+        self.assertTrue(ev["proactive_near_miss"])
+        self.assertEqual(ev["near_miss_type"], "COMPOUND_NEAR_MISS_GLARE_ROUGH_BRAKE")
+        self.assertEqual(ev["severity"], "CRITICAL")
+        self.assertIn("resurface", ev["recommended_fix"].lower())
+
+        r_geo, b_geo = self._request("GET", "/api/sanjaya/geojson")
+        self.assertEqual(r_geo.status, 200)
+        feats = json.loads(b_geo)["features"]
+        nm_feats = [f for f in feats if f["properties"].get("near_miss_type") == "COMPOUND_NEAR_MISS_GLARE_ROUGH_BRAKE"]
+        self.assertEqual(len(nm_feats), 1)
+        self.assertEqual(nm_feats[0]["properties"]["harsh_brake_g"], 0.48)
+        self.assertTrue(nm_feats[0]["properties"]["proactive_near_miss"])
+
 
 if __name__ == "__main__":
     unittest.main()

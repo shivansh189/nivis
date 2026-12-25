@@ -84,9 +84,77 @@ class SpeedSafetyState:
     vision_status: str                      # NOMINAL | ASSISTED_GLARE | DEGRADED_BLACKOUT | UNASSESSABLE
     unassessable_reason: Optional[str]
     advisory_message: str
+    road_roughness_index: float = 0.0       # 0.0 (smooth asphalt) .. 1.0 (severe potholes/gravel, IMU proxy)
+    effective_mu: float = 0.36              # Dynamic tire-road friction after vehicle & roughness derating
+    iri_proxy_m_per_km: float = 1.5         # Indicative IMU roughness proxy (not Class-1 laser profilometer)
+    pavement_condition: str = "SMOOTH"      # SMOOTH | PATCHED_RURAL | SEVERE_ROUGH
 
     def to_dict(self) -> dict:
         return asdict(self)
+
+
+def sanitize_roughness_index(road_roughness_index: Optional[float]) -> float:
+    if (
+        road_roughness_index is None
+        or not isinstance(road_roughness_index, (int, float))
+        or isinstance(road_roughness_index, bool)
+        or not math.isfinite(road_roughness_index)
+    ):
+        return 0.0
+    return max(0.0, min(1.0, float(road_roughness_index)))
+
+
+def compute_effective_mu(
+    vehicle_class: VehicleClass = "car",
+    weather: WeatherMode = "dry",
+    grade_fraction: float = 0.0,
+    road_roughness_index: float = 0.0,
+) -> tuple[float, float, str]:
+    """
+    Computes effective tire-road braking friction after vehicle brake efficiency,
+    road grade, and IMU-derived pavement roughness derating (dynamic wheel-load loss
+    over corrugated rural tarmac/potholes; up to 28% friction penalty at r=1.0).
+    Returns: (mu_eff, iri_proxy_m_per_km, pavement_condition)
+    """
+    r = sanitize_roughness_index(road_roughness_index)
+    profile = VEHICLE_PROFILES.get(vehicle_class, VEHICLE_PROFILES["car"])
+    mu_base = WEATHER_FRICTION.get(weather, 0.36)
+    roughness_factor = max(0.72, 1.0 - 0.28 * r)
+    mu_eff = max(0.12, mu_base * profile["brake_efficiency"] * roughness_factor + grade_fraction)
+    iri_proxy = round(1.5 + 7.5 * r, 1)
+    if r >= 0.55:
+        cond = "SEVERE_ROUGH"
+    elif r >= 0.25:
+        cond = "PATCHED_RURAL"
+    else:
+        cond = "SMOOTH"
+    return round(mu_eff, 3), iri_proxy, cond
+
+
+def classify_compound_near_miss(
+    ohi: Optional[float],
+    harsh_brake_g: Optional[float],
+    road_roughness_index: float = 0.0,
+) -> Optional[str]:
+    """
+    Proactive near-miss classifier combining visibility overdriving (OHI > 1.15),
+    longitudinal emergency braking (>= 0.40g), and rough rural pavement (>= 0.45).
+    """
+    if (
+        ohi is None
+        or harsh_brake_g is None
+        or not isinstance(ohi, (int, float))
+        or not isinstance(harsh_brake_g, (int, float))
+        or isinstance(ohi, bool)
+        or isinstance(harsh_brake_g, bool)
+        or not math.isfinite(ohi)
+        or not math.isfinite(harsh_brake_g)
+    ):
+        return None
+    if ohi > 1.15 and harsh_brake_g >= 0.40:
+        r = sanitize_roughness_index(road_roughness_index)
+        return "COMPOUND_NEAR_MISS_GLARE_ROUGH_BRAKE" if r >= 0.45 else "NEAR_MISS_GLARE_HARSH_BRAKE"
+    return None
 
 
 def floor_to_5_kmh(speed_kmh: float) -> int:
@@ -99,15 +167,15 @@ def compute_stopping_distance_m(
     vehicle_class: VehicleClass = "car",
     weather: WeatherMode = "dry",
     grade_fraction: float = 0.0,
+    road_roughness_index: float = 0.0,
 ) -> float:
     """
-    IRC stopping distance equation:
-      d_stop = v * t_r + v^2 / (2 * g * (mu_eff + grade))
+    IRC stopping distance equation with dynamic pavement-roughness friction derating:
+      d_stop = v * t_r + v^2 / (2 * g * mu_eff)
     """
     v_ms = max(0.0, speed_kmh) / 3.6
     profile = VEHICLE_PROFILES.get(vehicle_class, VEHICLE_PROFILES["car"])
-    mu_base = WEATHER_FRICTION.get(weather, 0.36)
-    mu_eff = max(0.12, mu_base * profile["brake_efficiency"] + grade_fraction)
+    mu_eff, _, _ = compute_effective_mu(vehicle_class, weather, grade_fraction, road_roughness_index)
     t_r = profile["reaction_time_s"]
     return v_ms * t_r + (v_ms * v_ms) / (2.0 * GRAVITY * mu_eff)
 
@@ -117,11 +185,11 @@ def compute_visibility_speed_kmh(
     vehicle_class: VehicleClass = "car",
     weather: WeatherMode = "dry",
     grade_fraction: float = 0.0,
+    road_roughness_index: float = 0.0,
 ) -> float:
     """Analytically solves d_stop(v) = D_vis for v >= 0."""
     profile = VEHICLE_PROFILES.get(vehicle_class, VEHICLE_PROFILES["car"])
-    mu_base = WEATHER_FRICTION.get(weather, 0.36)
-    mu_eff = max(0.12, mu_base * profile["brake_efficiency"] + grade_fraction)
+    mu_eff, _, _ = compute_effective_mu(vehicle_class, weather, grade_fraction, road_roughness_index)
     a = GRAVITY * mu_eff
     t_r = profile["reaction_time_s"]
     d = max(5.0, visible_distance_m)
@@ -133,10 +201,12 @@ def compute_visibility_speed_kmh(
 def compute_curve_speed_kmh(
     curve_radius_m: Optional[float],
     weather: WeatherMode = "dry",
+    road_roughness_index: float = 0.0,
 ) -> Optional[float]:
     if curve_radius_m is None or curve_radius_m <= 10.0:
         return None
-    f_lat = 0.15 if weather == "dry" else 0.11
+    r = sanitize_roughness_index(road_roughness_index)
+    f_lat = (0.15 if weather == "dry" else 0.11) * max(0.75, 1.0 - 0.25 * r)
     return round(min(100.0, max(15.0, math.sqrt(127.0 * curve_radius_m * (0.05 + f_lat)))), 1)
 
 
@@ -147,14 +217,17 @@ def compute_safe_speed_kmh(
     grade_fraction: float = 0.0,
     curve_radius_m: Optional[float] = None,
     posted_speed_limit_kmh: Optional[float] = None,
+    road_roughness_index: float = 0.0,
 ) -> tuple[float, float, Optional[float], bool]:
     """
     Computes V_advisory = min(V_visibility, V_curve, V_posted), ignoring None.
     NIVIS never recommends a speed above posted_speed_limit_kmh.
     Returns: (v_advisory, v_visibility, v_curve, clamped_by_posted)
     """
-    v_vis = compute_visibility_speed_kmh(visible_distance_m, vehicle_class, weather, grade_fraction)
-    v_curve = compute_curve_speed_kmh(curve_radius_m, weather)
+    v_vis = compute_visibility_speed_kmh(
+        visible_distance_m, vehicle_class, weather, grade_fraction, road_roughness_index
+    )
+    v_curve = compute_curve_speed_kmh(curve_radius_m, weather, road_roughness_index)
     candidates = [v_vis]
     if v_curve is not None:
         candidates.append(v_curve)
@@ -237,7 +310,14 @@ def evaluate_speed_safety(
     live_gps_mode: bool = False,
     gps_age_s: Optional[float] = None,
     gps_accuracy_m: Optional[float] = None,
+    road_roughness_index: float = 0.0,
 ) -> SpeedSafetyState:
+    r_idx = sanitize_roughness_index(road_roughness_index)
+    mu_eff, iri_proxy, pavement_cond = compute_effective_mu(
+        vehicle_class, weather,
+        grade_fraction if isinstance(grade_fraction, (int, float)) and not isinstance(grade_fraction, bool) and math.isfinite(grade_fraction) else 0.0,
+        r_idx,
+    )
     # Sanitize optional numeric bounds so non-finite or non-positive values never leak NaN/Inf
     if posted_speed_limit_kmh is not None and (
         not isinstance(posted_speed_limit_kmh, (int, float))
@@ -303,7 +383,7 @@ def evaluate_speed_safety(
             stopping_distance_m=None,
             ohi=None,
             v_visibility_kmh=None,
-            v_curve_kmh=compute_curve_speed_kmh(curve_radius_m, weather),
+            v_curve_kmh=compute_curve_speed_kmh(curve_radius_m, weather, r_idx),
             posted_speed_limit_kmh=posted_speed_limit_kmh,
             safe_speed_kmh=None,
             hud_advisory_speed_kmh=None,
@@ -313,6 +393,10 @@ def evaluate_speed_safety(
             vision_status="UNASSESSABLE",
             unassessable_reason=unassessable_reason,
             advisory_message=f"UNASSESSABLE: {unassessable_reason}. Drive cautiously and obey posted limits.",
+            road_roughness_index=round(r_idx, 3),
+            effective_mu=mu_eff,
+            iri_proxy_m_per_km=iri_proxy,
+            pavement_condition=pavement_cond,
         )
 
     speed_kmh = float(speed_kmh)
@@ -326,7 +410,7 @@ def evaluate_speed_safety(
         lighting_regime=lighting_regime,
         oncoming_lamp_type=oncoming_lamp_type,
     )
-    d_stop = compute_stopping_distance_m(speed_kmh, vehicle_class, weather, grade_fraction)
+    d_stop = compute_stopping_distance_m(speed_kmh, vehicle_class, weather, grade_fraction, r_idx)
     v_advisory, v_vis, v_curve, clamped_by_posted = compute_safe_speed_kmh(
         visible_distance_m=d_vis,
         vehicle_class=vehicle_class,
@@ -334,6 +418,7 @@ def evaluate_speed_safety(
         grade_fraction=grade_fraction,
         curve_radius_m=curve_radius_m,
         posted_speed_limit_kmh=posted_speed_limit_kmh,
+        road_roughness_index=r_idx,
     )
     hud_speed = floor_to_5_kmh(v_advisory)
     ohi = round(d_stop / max(1.0, d_vis), 2)
@@ -380,6 +465,10 @@ def evaluate_speed_safety(
         vision_status=vision_status,
         unassessable_reason=None,
         advisory_message=msg,
+        road_roughness_index=round(r_idx, 3),
+        effective_mu=mu_eff,
+        iri_proxy_m_per_km=iri_proxy,
+        pavement_condition=pavement_cond,
     )
 
 

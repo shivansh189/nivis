@@ -36,7 +36,12 @@ except ImportError:
 ROOT_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, ROOT_DIR)
 
-from engine.speed_physics import evaluate_speed_safety, VEHICLE_PROFILES, WEATHER_FRICTION
+from engine.speed_physics import (
+    classify_compound_near_miss,
+    evaluate_speed_safety,
+    VEHICLE_PROFILES,
+    WEATHER_FRICTION,
+)
 from engine.sanjaya_audit import (
     build_sanjaya_geojson,
     build_session_provenance,
@@ -1168,7 +1173,8 @@ class NivisHandler(SimpleHTTPRequestHandler):
             posted_limit, ok_pl = _num_or_default("posted_speed_limit_kmh", None)
             gps_age_s, ok_ga = _num_or_default("gps_age_s", None)
             gps_accuracy_m, ok_acc = _num_or_default("gps_accuracy_m", None)
-            if not all((ok_s, ok_g, ok_rc, ok_gr, ok_cr, ok_pl, ok_ga, ok_acc)):
+            road_roughness_index, ok_ri = _num_or_default("road_roughness_index", 0.0)
+            if not all((ok_s, ok_g, ok_rc, ok_gr, ok_cr, ok_pl, ok_ga, ok_acc, ok_ri)):
                 return self._send_json({"error": "Invalid numeric parameter in /api/physics request"}, status=400)
 
             # Domain range validation (reject negative speeds, negative GPS age/accuracy, out-of-range ratios)
@@ -1180,6 +1186,8 @@ class NivisHandler(SimpleHTTPRequestHandler):
                 return self._send_json({"error": "road_contrast must be between 0.0 and 1.0"}, status=400)
             if not (-0.30 <= grade_fraction <= 0.30):
                 return self._send_json({"error": "grade_fraction must be between -0.30 and 0.30"}, status=400)
+            if not (0.0 <= road_roughness_index <= 1.0):
+                return self._send_json({"error": "road_roughness_index must be between 0.0 and 1.0"}, status=400)
             if curve_radius_m is not None and not (0.0 < curve_radius_m <= 100000.0):
                 return self._send_json({"error": "curve_radius_m must be > 0 and <= 100000 m"}, status=400)
             if posted_limit is not None and not (5.0 <= posted_limit <= 200.0):
@@ -1223,6 +1231,7 @@ class NivisHandler(SimpleHTTPRequestHandler):
                 live_gps_mode=live_gps_mode,
                 gps_age_s=gps_age_s,
                 gps_accuracy_m=gps_accuracy_m,
+                road_roughness_index=road_roughness_index,
             )
             return self._send_json(res.to_dict())
 
@@ -1333,6 +1342,20 @@ class NivisHandler(SimpleHTTPRequestHandler):
             if raw_ohi_in is not None and (ohi_val is None or not (0.0 <= ohi_val <= 100.0)):
                 return self._send_json({"error": "ohi must be a finite number in [0, 100]"}, status=400)
 
+            raw_rough_in = data.get("road_roughness_index")
+            rough_val = _parse_optional_float(raw_rough_in)
+            if raw_rough_in is not None and (rough_val is None or not (0.0 <= rough_val <= 1.0)):
+                return self._send_json({"error": "road_roughness_index must be a finite number in [0.0, 1.0]"}, status=400)
+
+            raw_brake_in = data.get("harsh_brake_g")
+            brake_val = _parse_optional_float(raw_brake_in)
+            if raw_brake_in is not None and (brake_val is None or not (0.0 <= brake_val <= 3.0)):
+                return self._send_json({"error": "harsh_brake_g must be a finite number in [0.0, 3.0]"}, status=400)
+
+            near_miss_type = classify_compound_near_miss(ohi_val, brake_val, rough_val or 0.0)
+            proactive_near_miss = near_miss_type is not None
+            iri_proxy_val = round(1.5 + 7.5 * rough_val, 1) if rough_val is not None else None
+
             gps_acc_val = _parse_optional_float(data.get("gps_accuracy_m"))
             if gps_acc_val is not None and gps_acc_val < 0:
                 gps_acc_val = None
@@ -1379,6 +1402,11 @@ class NivisHandler(SimpleHTTPRequestHandler):
                 "d_vis_m": round(d_vis_val, 1) if d_vis_val is not None else None,
                 "ohi": round(ohi_val, 2) if ohi_val is not None else None,
                 "gps_accuracy_m": round(gps_acc_val, 1) if gps_acc_val is not None else None,
+                "pavement_roughness_index": round(rough_val, 3) if rough_val is not None else None,
+                "iri_proxy_m_per_km": iri_proxy_val,
+                "harsh_brake_g": round(brake_val, 2) if brake_val is not None else None,
+                "near_miss_type": near_miss_type,
+                "proactive_near_miss": proactive_near_miss,
                 "input_mode": provenance["input_mode"],
                 "is_qualifying_live_gps": is_qualifying_live_gps,
             }
@@ -1430,6 +1458,20 @@ class NivisHandler(SimpleHTTPRequestHandler):
 
                     if dup_resp is None and event_copy is None:
                         LIVE_EVENT_SEQ += 1
+                        rec_fix = (
+                            "Proactive Near-Miss: resurface rough patch + anti-glare screen + solar studs"
+                            if near_miss_type == "COMPOUND_NEAR_MISS_GLARE_ROUGH_BRAKE"
+                            else (
+                                "Proactive Near-Miss: anti-glare screen + rumble strips + reflective chevrons"
+                                if proactive_near_miss
+                                else "Audit for anti-glare screen / retroreflective studs / night speed limit"
+                            )
+                        )
+                        sev = (
+                            "CRITICAL"
+                            if (proactive_near_miss and (ohi_val is not None and ohi_val >= 1.5))
+                            else _severity_from_ohi(pass_record["ohi"])
+                        )
                         event = {
                             "id": f"LIVE-LOG-{LIVE_EVENT_SEQ:02d}",
                             "name": pass_record["name"],
@@ -1442,9 +1484,9 @@ class NivisHandler(SimpleHTTPRequestHandler):
                             "peak_ohi": pass_record["ohi"],
                             "glare_events_per_night": 1,
                             "dominant_hazard": pass_record["hazard"],
-                            "recommended_fix": "Audit for anti-glare screen / retroreflective studs / night speed limit",
-                            "est_fix_cost_inr": 85000,
-                            "severity": _severity_from_ohi(pass_record["ohi"]),
+                            "recommended_fix": rec_fix,
+                            "est_fix_cost_inr": 115000 if near_miss_type == "COMPOUND_NEAR_MISS_GLARE_ROUGH_BRAKE" else 85000,
+                            "severity": sev,
                             "record_type": provenance["record_type"],
                             "is_seeded": provenance["is_seeded"],
                             "input_mode": provenance["input_mode"],
@@ -1452,6 +1494,11 @@ class NivisHandler(SimpleHTTPRequestHandler):
                             "coordinate_precision": coord_precision,
                             "visibility_basis": provenance["visibility_basis"],
                             "gps_accuracy_m": pass_record["gps_accuracy_m"],
+                            "pavement_roughness_index": pass_record["pavement_roughness_index"],
+                            "iri_proxy_m_per_km": pass_record["iri_proxy_m_per_km"],
+                            "harsh_brake_g": pass_record["harsh_brake_g"],
+                            "near_miss_type": pass_record["near_miss_type"],
+                            "proactive_near_miss": pass_record["proactive_near_miss"],
                             "consensus_status": CONSENSUS_SINGLE_PASS,
                             "pass_count": 1,
                             "confirmation_basis": "single_observation",

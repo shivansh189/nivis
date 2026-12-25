@@ -179,11 +179,18 @@
               Horizon Y-Offset: <strong id="horizonLabel">43%</strong>
               <input id="horizonSlider" type="range" min="35" max="65" value="43" />
             </label>
+
+            <label class="ctrl">
+              Pavement Roughness (IMU Proxy): <strong id="roughnessLabel">0% (IRI ~1.5)</strong>
+              <input id="roughnessSlider" type="range" min="0" max="100" value="0" />
+            </label>
           </div>
 
           <div class="drawer-tools">
             <select id="cameraSelect" style="display:none;max-width:260px;"></select>
             <button id="btnOcclude" class="btn">Test Occluded Lens</button>
+            <button id="btnImu" type="button" class="btn">IMU Sensor: OFF</button>
+            <button id="btnTestBrake" type="button" class="btn">Test Harsh Brake (0.48g)</button>
           </div>
 
           <div class="secondary-kpi-strip">
@@ -196,6 +203,11 @@
               <span class="k-label">Blind Gap / Gate</span>
               <strong id="kpiGapSub" class="k-val">Blind Gap: -- m</strong>
               <span id="kpiHystSub" class="k-sub">Hysteresis: &gt;1.15x (1s) / &lt;0.95x</span>
+            </div>
+            <div class="sec-kpi">
+              <span class="k-label">Pavement / Friction</span>
+              <strong id="kpiPavement" class="k-val">mu 0.36 | SMOOTH</strong>
+              <span id="kpiBrakeSub" class="k-sub">IMU: Manual · Brake: 0.00g</span>
             </div>
             <div class="sec-kpi">
               <span class="k-label">On-Device Latency</span>

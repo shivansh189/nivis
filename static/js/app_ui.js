@@ -1,6 +1,8 @@
 import {
   OnDeviceNivisProcessor,
   AlertHysteresisController,
+  ImuRoughnessAndBrakeTracker,
+  classifyCompoundNearMiss,
   evaluateSpeedPhysics,
   drawSimulatedRuralFrame,
 } from "/js/nivis_engine.js";
@@ -15,6 +17,10 @@ const W = 480;
 const H = 270;
 const processor = new OnDeviceNivisProcessor(W, H);
 const hysteresis = new AlertHysteresisController();
+const imuTracker = new ImuRoughnessAndBrakeTracker();
+let imuEnabled = false;
+let manualRoughnessIndex = 0.0;
+let lastNearMissToastMs = -99999;
 
 const srcCanvas = document.getElementById("sourceCanvas");
 const srcCtx = srcCanvas.getContext("2d", { willReadFrequently: true });
@@ -483,6 +489,104 @@ horizonSlider.addEventListener("input", () => {
   forceReprocessFrame = true;
   if (!document.hidden) scheduleNextTick(0);
 });
+
+const roughnessSlider = document.getElementById("roughnessSlider");
+const roughnessLabel = document.getElementById("roughnessLabel");
+const btnImu = document.getElementById("btnImu");
+const btnTestBrake = document.getElementById("btnTestBrake");
+
+function updateRoughnessReadout(r) {
+  const pct = Math.round(r * 100);
+  const iri = (1.5 + 7.5 * r).toFixed(1);
+  if (roughnessLabel) roughnessLabel.textContent = `${pct}% (IRI ~${iri})`;
+  if (roughnessSlider && imuEnabled) roughnessSlider.value = String(pct);
+}
+
+function getEffectiveRoughnessIndex() {
+  if (imuEnabled && imuTracker.sampleCount >= 4) {
+    return imuTracker.getState(Date.now()).roughnessIndex;
+  }
+  return manualRoughnessIndex;
+}
+
+function onDeviceMotion(ev) {
+  if (!imuEnabled) return;
+  const lin = ev?.acceleration;
+  const inc = ev?.accelerationIncludingGravity;
+  const hasLinear = Boolean(lin && Number.isFinite(lin.z));
+  const src = hasLinear ? lin : inc;
+  if (!src || !Number.isFinite(src.z)) return;
+  const activeSpd = inputMode === "camera" && gpsState.speedKmh !== null ? gpsState.speedKmh : Number(speedSlider.value);
+  const st = imuTracker.ingestMotion({
+    az: src.z,
+    ax: src.x || 0,
+    ay: src.y || 0,
+    hasLinear,
+    speedKmh: activeSpd,
+    nowMs: Date.now(),
+  });
+  updateRoughnessReadout(st.roughnessIndex);
+  if (st.harshBrakeActive) {
+    forcePhysicsRefresh = true;
+    if (!document.hidden) scheduleNextTick(0);
+  }
+}
+
+if (roughnessSlider) {
+  roughnessSlider.addEventListener("input", () => {
+    manualRoughnessIndex = Math.max(0, Math.min(1, Number(roughnessSlider.value) / 100.0));
+    updateRoughnessReadout(manualRoughnessIndex);
+    forcePhysicsRefresh = true;
+    if (!document.hidden) scheduleNextTick(0);
+  });
+}
+
+if (btnImu) {
+  btnImu.addEventListener("click", async () => {
+    if (imuEnabled) {
+      imuEnabled = false;
+      if (typeof window.removeEventListener === "function") {
+        window.removeEventListener("devicemotion", onDeviceMotion);
+      }
+      imuTracker.reset();
+      btnImu.textContent = "IMU Sensor: OFF";
+      btnImu.classList.remove("active-toggle");
+      updateRoughnessReadout(manualRoughnessIndex);
+      showToast("IMU accelerometer disabled - using manual roughness", "info", { durationMs: 2600 });
+      return;
+    }
+    if (typeof window.DeviceMotionEvent === "undefined") {
+      showToast("Accelerometer unavailable on this device - use Pavement Roughness slider", "warn");
+      return;
+    }
+    if (typeof window.DeviceMotionEvent.requestPermission === "function") {
+      try {
+        const perm = await window.DeviceMotionEvent.requestPermission();
+        if (perm !== "granted") {
+          showToast("Motion sensor permission denied - using manual roughness", "warn");
+          return;
+        }
+      } catch {
+        showToast("Motion sensor permission failed - using manual roughness", "warn");
+        return;
+      }
+    }
+    imuTracker.reset();
+    imuEnabled = true;
+    window.addEventListener("devicemotion", onDeviceMotion);
+    btnImu.textContent = "IMU Sensor: ON";
+    btnImu.classList.add("active-toggle");
+    showToast("Live phone IMU active (IRI roughness + >0.4g harsh brake)", "safe", { durationMs: 3200 });
+  });
+}
+
+if (btnTestBrake) {
+  btnTestBrake.addEventListener("click", () => {
+    imuTracker.triggerSimulatedBrake(0.48, Date.now());
+    forcePhysicsRefresh = true;
+    if (!document.hidden) scheduleNextTick(0);
+  });
+}
 
 vehicleSelect.addEventListener("change", () => {
   forcePhysicsRefresh = true;
@@ -1147,14 +1251,22 @@ document.getElementById("btnLogSanjaya").addEventListener("click", async () => {
           ? "Uploaded Video Session Log"
           : "Live Camera Session Log";
 
+    const imuSnap = imuTracker.getState(Date.now());
+    const activeRoughness = getEffectiveRoughnessIndex();
+    const nearMissTag = classifyCompoundNearMiss(latestMetrics.physics.ohi, imuSnap.harshBrakeG, activeRoughness);
+
     payload = {
-      name: eventName,
+      name: nearMissTag ? `Proactive Near-Miss: ${sc.slice(0, 28)}` : eventName,
       lat: shareLat,
       lon: shareLon,
       speed_kmh: Number(speedSlider.value),
       d_vis_m: latestMetrics.physics.dVis,
       ohi: latestMetrics.physics.ohi,
-      hazard: `${latestMetrics.physics.riskLevel} (${inputMode}, ${tierSelect.value}, modelled D_vis)`,
+      road_roughness_index: +activeRoughness.toFixed(3),
+      harsh_brake_g: imuSnap.harshBrakeActive ? imuSnap.harshBrakeG : 0.0,
+      hazard: nearMissTag
+        ? `${nearMissTag} (${imuSnap.harshBrakeG}g brake, IRI ~${latestMetrics.physics.iriProxyMPerKm}, ${inputMode})`
+        : `${latestMetrics.physics.riskLevel} (${inputMode}, ${tierSelect.value}, modelled D_vis)`,
       input_mode: inputMode,
       coordinate_source: coordSource,
       gps_consent: hasRealGps,
@@ -1649,6 +1761,8 @@ function tick() {
     }
 
     const effectiveUnassessable = videoUnassessableReason || out.unassessableReason;
+    const activeRoughness = getEffectiveRoughnessIndex();
+    const imuSnap = imuTracker.getState(Date.now());
     const physics = evaluateSpeedPhysics({
       speedKmh: activeSpeedKmh,
       glareIndex: out.glareIndex,
@@ -1663,7 +1777,45 @@ function tick() {
       liveGpsMode: useLiveGpsCheck,
       gpsAgeS,
       gpsAccuracyM: gpsState.accuracyM,
+      roadRoughnessIndex: activeRoughness,
     });
+
+    const kpiPav = document.getElementById("kpiPavement");
+    const kpiBrake = document.getElementById("kpiBrakeSub");
+    if (kpiPav) {
+      kpiPav.textContent = `mu ${physics.effectiveMu.toFixed(2)} | ${physics.pavementCondition}`;
+      kpiPav.style.color =
+        physics.pavementCondition === "SEVERE_ROUGH"
+          ? "#E05246"
+          : physics.pavementCondition === "PATCHED_RURAL"
+            ? "#D2C77A"
+            : "#84B89B";
+    }
+    if (kpiBrake) {
+      kpiBrake.textContent = `IRI ~${physics.iriProxyMPerKm} · ${imuEnabled ? "IMU Live" : "Manual"} · Brake ${imuSnap.harshBrakeG.toFixed(2)}g`;
+    }
+
+    const nearMissTag =
+      physics.riskLevel !== "UNASSESSABLE"
+        ? classifyCompoundNearMiss(physics.ohi, imuSnap.harshBrakeG, activeRoughness)
+        : null;
+    if (nearMissTag && Date.now() - lastNearMissToastMs > 6000) {
+      lastNearMissToastMs = Date.now();
+      const nmLabel =
+        nearMissTag === "COMPOUND_NEAR_MISS_GLARE_ROUGH_BRAKE"
+          ? `COMPOUND NEAR-MISS (${imuSnap.harshBrakeG}g brake + rough road @ OHI ${physics.ohi}x)`
+          : `PROACTIVE NEAR-MISS (${imuSnap.harshBrakeG}g brake @ OHI ${physics.ohi}x)`;
+      showToast(nmLabel, "danger", {
+        durationMs: 6500,
+        actionLabel: "Log Near-Miss",
+        onAction: () => {
+          const drawer = document.getElementById("logSpotDrawer");
+          if (drawer) drawer.open = true;
+          const logBtn = document.getElementById("btnLogSanjaya");
+          if (logBtn) logBtn.click();
+        },
+      });
+    }
 
     lastPhysicsTickMs = nowMs;
     const hystState = hysteresis.update({

@@ -36,6 +36,123 @@ export function floorTo5Kmh(v) {
   return Math.max(15, Math.floor(v / 5.0) * 5);
 }
 
+export function sanitizeRoughnessIndex(r) {
+  if (typeof r !== "number" || !Number.isFinite(r)) return 0.0;
+  return Math.max(0.0, Math.min(1.0, r));
+}
+
+export function computeEffectiveMu(vehicleClass = "car", weather = "dry", roadRoughnessIndex = 0.0) {
+  const r = sanitizeRoughnessIndex(roadRoughnessIndex);
+  const prof = VEHICLE_PROFILES[vehicleClass] || VEHICLE_PROFILES.car;
+  const muBase = WEATHER_FRICTION[weather] || 0.36;
+  const roughFactor = Math.max(0.72, 1.0 - 0.28 * r);
+  const muEff = +Math.max(0.12, muBase * prof.brakeEff * roughFactor).toFixed(3);
+  const iriProxy = +(1.5 + 7.5 * r).toFixed(1);
+  const pavementCondition = r >= 0.55 ? "SEVERE_ROUGH" : r >= 0.25 ? "PATCHED_RURAL" : "SMOOTH";
+  return { muEff, iriProxy, pavementCondition, roughnessIndex: +r.toFixed(3) };
+}
+
+export function classifyCompoundNearMiss(ohi, harshBrakeG, roadRoughnessIndex = 0.0) {
+  if (typeof ohi !== "number" || !Number.isFinite(ohi)) return null;
+  if (typeof harshBrakeG !== "number" || !Number.isFinite(harshBrakeG)) return null;
+  if (ohi > 1.15 && harshBrakeG >= 0.40) {
+    const r = sanitizeRoughnessIndex(roadRoughnessIndex);
+    return r >= 0.45 ? "COMPOUND_NEAR_MISS_GLARE_ROUGH_BRAKE" : "NEAR_MISS_GLARE_HARSH_BRAKE";
+  }
+  return null;
+}
+
+export class ImuRoughnessAndBrakeTracker {
+  /**
+   * Zero-dependency smartphone accelerometer tracker (World Bank IRI / Sayers proxy):
+   * - High-pass gravity filter (alpha=0.90) extracts dynamic vertical Z vibration -> rolling 2s RMS -> roughness index [0..1]
+   * - Longitudinal braking impulse (>= 4.0 m/s^2, ~0.41g) holds harshBrakeG for 5 seconds for compound near-miss tagging
+   */
+  constructor() {
+    this.gravZ = 9.81;
+    this.gravLong = 0.0;
+    this.initialized = false;
+    this.zSamples = []; // [{ tMs, az2 }]
+    this.roughnessIndex = 0.0;
+    this.peakBrakeG = 0.0;
+    this.peakBrakeAtMs = -99999;
+    this.sampleCount = 0;
+  }
+
+  reset() {
+    this.gravZ = 9.81;
+    this.gravLong = 0.0;
+    this.initialized = false;
+    this.zSamples.length = 0;
+    this.roughnessIndex = 0.0;
+    this.peakBrakeG = 0.0;
+    this.peakBrakeAtMs = -99999;
+    this.sampleCount = 0;
+  }
+
+  ingestMotion({ az, ax = 0, ay = 0, hasLinear = false, speedKmh = 60, nowMs = Date.now() }) {
+    if (!Number.isFinite(az)) return this.getState(nowMs);
+    let dynZ = az;
+    let dynLong = Math.hypot(Number.isFinite(ax) ? ax : 0, Number.isFinite(ay) ? ay : 0);
+    if (!hasLinear) {
+      if (!this.initialized) {
+        this.gravZ = az;
+        this.gravLong = dynLong;
+        this.initialized = true;
+      } else {
+        this.gravZ = 0.90 * this.gravZ + 0.10 * az;
+        this.gravLong = 0.90 * this.gravLong + 0.10 * dynLong;
+      }
+      dynZ = az - this.gravZ;
+      dynLong = Math.abs(dynLong - this.gravLong);
+    }
+
+    this.sampleCount++;
+    this.zSamples.push({ tMs: nowMs, az2: dynZ * dynZ });
+    const cutoff = nowMs - 2000;
+    while (this.zSamples.length > 0 && (this.zSamples[0].tMs < cutoff || this.zSamples.length > 160)) {
+      this.zSamples.shift();
+    }
+
+    if (speedKmh < 10.0) {
+      this.roughnessIndex = 0.0;
+    } else if (this.zSamples.length >= 4) {
+      let sumSq = 0;
+      for (let i = 0; i < this.zSamples.length; i++) sumSq += this.zSamples[i].az2;
+      const rmsZ = Math.sqrt(sumSq / this.zSamples.length);
+      const speedNorm = Math.max(0.5, Math.sqrt(speedKmh / 50.0));
+      const rawR = Math.max(0.0, Math.min(1.0, rmsZ / (2.8 * speedNorm)));
+      this.roughnessIndex = +(0.35 * rawR + 0.65 * this.roughnessIndex).toFixed(3);
+    }
+
+    // Emergency braking threshold: >= 4.0 m/s^2 (~0.41g)
+    const brakeG = dynLong / GRAVITY;
+    if (speedKmh >= 15.0 && brakeG >= 0.40) {
+      if (nowMs - this.peakBrakeAtMs > 5000 || brakeG > this.peakBrakeG) {
+        this.peakBrakeG = +Math.min(2.5, brakeG).toFixed(2);
+      }
+      this.peakBrakeAtMs = nowMs;
+    }
+    return this.getState(nowMs);
+  }
+
+  triggerSimulatedBrake(brakeG = 0.48, nowMs = Date.now()) {
+    this.peakBrakeG = +Math.max(0.40, Math.min(2.0, brakeG)).toFixed(2);
+    this.peakBrakeAtMs = nowMs;
+    return this.getState(nowMs);
+  }
+
+  getState(nowMs = Date.now()) {
+    const harshBrakeActive = nowMs - this.peakBrakeAtMs <= 5000 && this.peakBrakeG >= 0.40;
+    return {
+      roughnessIndex: this.roughnessIndex,
+      harshBrakeActive,
+      harshBrakeG: harshBrakeActive ? this.peakBrakeG : 0.0,
+      sampleCount: this.sampleCount,
+    };
+  }
+}
+
 export function evaluateSpeedPhysics({
   speedKmh,
   glareIndex,
@@ -51,7 +168,13 @@ export function evaluateSpeedPhysics({
   liveGpsMode = false,
   gpsAgeS = null,
   gpsAccuracyM = null,
+  roadRoughnessIndex = 0.0,
 }) {
+  const { muEff, iriProxy, pavementCondition, roughnessIndex } = computeEffectiveMu(
+    vehicleClass,
+    weather,
+    roadRoughnessIndex,
+  );
   // 1. Fail-Safe UNASSESSABLE Gate
   let unassessableReason = cameraUnassessableReason || null;
   if (!unassessableReason && liveGpsMode) {
@@ -80,13 +203,15 @@ export function evaluateSpeedPhysics({
       visionStatus: "UNASSESSABLE",
       riskLevel: "UNASSESSABLE",
       unassessableReason,
+      roadRoughnessIndex: roughnessIndex,
+      effectiveMu: muEff,
+      iriProxyMPerKm: iriProxy,
+      pavementCondition,
       advisory: `UNASSESSABLE: ${unassessableReason}. Obey posted limits and drive cautiously.`,
     };
   }
 
   const prof = VEHICLE_PROFILES[vehicleClass] || VEHICLE_PROFILES.car;
-  const muBase = WEATHER_FRICTION[weather] || 0.36;
-  const muEff = Math.max(0.12, muBase * prof.brakeEff);
   const wAtten = WEATHER_VIS_ATTEN[weather] || 1.0;
   const g = Math.max(0, Math.min(1, glareIndex));
 
@@ -117,7 +242,7 @@ export function evaluateSpeedPhysics({
 
   let vCurveKmh = null;
   if (curveRadiusM && curveRadiusM > 10) {
-    const fLat = weather === "dry" ? 0.15 : 0.11;
+    const fLat = (weather === "dry" ? 0.15 : 0.11) * Math.max(0.75, 1.0 - 0.25 * roughnessIndex);
     vCurveKmh = Math.min(100, Math.max(15, +Math.sqrt(127 * curveRadiusM * (0.05 + fLat)).toFixed(1)));
   }
 
@@ -176,6 +301,10 @@ export function evaluateSpeedPhysics({
     visionStatus,
     riskLevel,
     unassessableReason: null,
+    roadRoughnessIndex: roughnessIndex,
+    effectiveMu: muEff,
+    iriProxyMPerKm: iriProxy,
+    pavementCondition,
     advisory,
   };
 }
