@@ -1,19 +1,19 @@
 """
-NIVIS - Real Night Dashcam / Phone Video Verification CLI (P0.3).
+VIRAM - Real Night Dashcam / Phone Video Verification CLI (P0.3).
 
 Evaluates any real .mp4 dashcam/phone night clip (or extracted frame folder) using the
 exact engine/vision_physics.py and engine/speed_physics.py pipeline.
 
 Usage examples:
-    python evaluate_real_video.py --input sample_data/night_highway.mp4 --speed 72 --posted-limit 80
-    python evaluate_real_video.py --input sample_data/night_highway.mp4 --speed-csv sample_data/speeds.csv --posted-limit 40
-    python evaluate_real_video.py --input sample_data/frames_dir --speed 65 --fps 15 --weather heavy_rain
+    python scripts/evaluate_real_video.py --input sample_data/night_highway.mp4 --speed 72 --posted-limit 80
+    python scripts/evaluate_real_video.py --input sample_data/night_highway.mp4 --speed-csv sample_data/speeds.csv --posted-limit 40
+    python scripts/evaluate_real_video.py --input sample_data/frames_dir --speed 65 --fps 15 --weather heavy_rain
 
 Outputs:
   - Per-frame latency (median and p95 ms)
   - OHI, D_vis, V_advisory (exact & HUD 5 km/h floor), glare veil score, and UNASSESSABLE frame count
-  - Machine-readable JSON report at results/real_clip_report.json
-  - Side-by-side annotated proof frames in results/real_clip_frames/
+  - Machine-readable JSON report at results/real_indian_benchmark.json (configurable via --out-report)
+  - Side-by-side annotated proof frames in results/real_clip_frames/ (configurable via --out-dir)
     (LEFT: Raw frame | RIGHT: Veil-subtracted ROI + ego lane + live HUD telemetry)
 """
 
@@ -29,9 +29,10 @@ from typing import Iterator
 import numpy as np
 from PIL import Image, ImageDraw
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT_DIR)
 
-from engine.vision_physics import NivisVisionEngine
+from engine.vision_physics import ViramVisionEngine
 from engine.speed_physics import evaluate_speed_safety, GlareRecoveryAndHysteresis
 
 
@@ -119,7 +120,7 @@ def iter_video_frames(input_path: str, target_w: int = 480, target_h: int = 270,
             "-vf", f"scale={target_w}:{target_h}",
             "-f", "rawvideo", "-pix_fmt", "rgb24", "-",
         ]
-        proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
         frame_bytes = target_w * target_h * 3
 
         def _gen_ffmpeg():
@@ -134,6 +135,10 @@ def iter_video_frames(input_path: str, target_w: int = 480, target_h: int = 270,
                     n += 1
             finally:
                 proc.terminate()
+                try:
+                    proc.wait(timeout=3.0)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
 
         return _gen_ffmpeg(), 15.0, "ffmpeg"
 
@@ -182,7 +187,7 @@ def save_side_by_side_proof(
 
     # Panel headers
     draw.text((8, 6), f"RAW FRAME #{frame_idx} ({w}x{h})", fill=(226, 232, 240))
-    draw.text((w + 20, 6), f"NIVIS VEIL-SUBTRACTED ROI | MODE: {det.mode_used}", fill=(52, 211, 153))
+    draw.text((w + 20, 6), f"VIRAM VEIL-SUBTRACTED ROI | MODE: {det.mode_used}", fill=(52, 211, 153))
 
     # Draw ego-lane trapezoid on right panel
     hy = int(h * horizon_frac)
@@ -228,15 +233,18 @@ def evaluate_clip(
     fps_override: float | None = None,
     max_frames: int = 300,
     save_every: int = 15,
-    out_dir: str = "results/real_clip_frames",
+    out_dir: str | None = None,
+    out_report: str | None = None,
 ) -> dict:
     frames_iter, detected_fps, backend = iter_video_frames(input_path, 480, 270, max_frames=max_frames)
     fps = fps_override or detected_fps
     speeds = load_speed_trace(speed_csv)
 
-    eng = NivisVisionEngine(fps=fps, horizon_frac=horizon_frac)
+    resolved_out_dir = out_dir or os.path.join(ROOT_DIR, "results", "real_clip_frames")
+    resolved_out_report = out_report or os.path.join(ROOT_DIR, "results", "real_indian_benchmark.json")
+    eng = ViramVisionEngine(fps=fps, horizon_frac=horizon_frac)
     hyst = GlareRecoveryAndHysteresis()
-    os.makedirs(out_dir, exist_ok=True)
+    os.makedirs(resolved_out_dir, exist_ok=True)
 
     latencies = []
     ohi_vals, dvis_vals, vadv_vals, glare_vals = [], [], [], []
@@ -286,7 +294,7 @@ def evaluate_clip(
 
         if idx % max(1, save_every) == 0 or det.detected or det.unassessable:
             if len(saved_frames) < 24:
-                out_fp = os.path.join(out_dir, f"frame_{idx:04d}.png")
+                out_fp = os.path.join(resolved_out_dir, f"frame_{idx:04d}.png")
                 save_side_by_side_proof(rgb, deglared, det, safety, horizon_frac, out_fp, idx)
                 saved_frames.append(out_fp)
 
@@ -310,25 +318,26 @@ def evaluate_clip(
         "proof_frames_saved": saved_frames,
     }
 
-    os.makedirs("results", exist_ok=True)
-    with open("results/real_clip_report.json", "w", encoding="utf-8") as f:
+    report_dir = os.path.dirname(os.path.abspath(resolved_out_report))
+    os.makedirs(report_dir, exist_ok=True)
+    with open(resolved_out_report, "w", encoding="utf-8") as f:
         json.dump(report, f, indent=2)
 
     print("=" * 84)
-    print(f" NIVIS Real-Video Evaluation Complete ({backend} | {total_frames} frames @ 480x270)")
+    print(f" VIRAM Real-Video Evaluation Complete ({backend} | {total_frames} frames @ 480x270)")
     print("=" * 84)
     print(f"  Latency (CPU)     : median = {report['latency_median_ms']} ms | p95 = {report['latency_p95_ms']} ms")
     print(f"  Visibility / OHI  : D_vis median = {report['d_vis_median_m']} m | OHI median = {report['ohi_median']}x (max {report['ohi_max']}x)")
     print(f"  Advisory Speed    : V_advisory median = {report['v_advisory_median_kmh']} km/h (posted cap = {posted_limit_kmh})")
     print(f"  Glare Veil Score  : median = {report['glare_veil_median']} | max = {report['glare_veil_max']}")
     print(f"  Fail-Safe Counts  : UNASSESSABLE = {unassessable_count} | Wiper Masked = {wiper_count} | Hazard Frames = {hazard_count}")
-    print(f"  Proof Frames      : {len(saved_frames)} images saved in {out_dir}/")
+    print(f"  Proof Frames      : {len(saved_frames)} images saved in {resolved_out_dir}/")
     print("=" * 84)
     return report
 
 
 def main():
-    p = argparse.ArgumentParser(description="Evaluate real Indian night dashcam/phone video with NIVIS.")
+    p = argparse.ArgumentParser(description="Evaluate real Indian night dashcam/phone video with VIRAM.")
     p.add_argument("--input", required=True, help="Path to real .mp4 clip or directory of PNG/JPG frames.")
     p.add_argument("--speed", type=float, default=70.0, help="Constant vehicle speed in km/h (if no CSV).")
     p.add_argument("--speed-csv", default=None, help="Optional CSV with speed_kmh column.")
@@ -340,6 +349,8 @@ def main():
     p.add_argument("--fps", type=float, default=None, help="Optional FPS override.")
     p.add_argument("--max-frames", type=int, default=300, help="Maximum frames to evaluate.")
     p.add_argument("--save-every", type=int, default=15, help="Save side-by-side proof frame every N frames.")
+    p.add_argument("--out-dir", default=None, help="Optional directory for proof PNGs (default: results/real_clip_frames).")
+    p.add_argument("--out-report", default=None, help="Optional JSON report path (default: results/real_indian_benchmark.json).")
     args = p.parse_args()
 
     evaluate_clip(
@@ -354,6 +365,8 @@ def main():
         fps_override=args.fps,
         max_frames=args.max_frames,
         save_every=args.save_every,
+        out_dir=args.out_dir,
+        out_report=args.out_report,
     )
 
 

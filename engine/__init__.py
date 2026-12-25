@@ -1,1 +1,1 @@
-"""NIVIS core physics, computer-vision, and Sanjaya audit engines."""
+"""VIRAM core physics, computer-vision, and Sanjaya audit engines."""

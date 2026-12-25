@@ -1,0 +1,573 @@
+{
+  "benchmark_type": "Real Indian Road Footage Evaluation (IDD-AW Validation Subset, Unmodified Engine)",
+  "generated_at_utc": "2026-12-25T14:46:42.121377+00:00",
+  "dataset_source": {
+    "name": "IDD-AW (India Driving Dataset - Adverse Weather)",
+    "citation": "Shaik et al., 'IDD-AW: A Benchmark for Safe Semantic Segmentation in Adverse Weather', WACV 2024",
+    "license": "idd-aw-research-license (https://iddaw.github.io/)",
+    "mirror_used": "https://huggingface.co/datasets/Furqan7007/IDDAW_OFFICIAL (ungated research mirror; val split)",
+    "redistribution_note": "Raw dataset frames were NOT committed to this repository; only aggregate metrics and 4 small (<300 KB) annotated proof PNGs are included."
+  },
+  "evaluation_config": {
+    "resolution": "480x270",
+    "sensor_tier": "tier1_phone_rgb",
+    "vehicle_class": "car",
+    "horizon_frac": 0.43,
+    "fps_nominal": 15.0,
+    "speed_basis": "assumed_benchmark_speed_not_ground_truth (IDD-AW has no GPS speed or posted limit labels)",
+    "glare_activation_threshold": 0.18,
+    "pipeline_unchanged": true,
+    "note_on_modes": "single_frame_mode resets NivisVisionEngine per frame (primary metric for sparse snapshots); sequential_drive_mode runs continuously per drive folder to surface temporal wiper-masking behavior honestly."
+  },
+  "overall_summary": {
+    "total_frames_evaluated": 157,
+    "latency_median_ms": 62.84,
+    "latency_p95_ms": 115.07,
+    "latency_avg_ms": 63.47,
+    "baseline_latency_median_ms": 39.45,
+    "glare_activation_frames": 102,
+    "glare_activation_rate_pct": 65.0,
+    "speed_clamped_frames": 5,
+    "speed_clamped_rate_pct": 3.2,
+    "unassessable_frames": 0,
+    "unassessable_rate_pct": 0.0,
+    "wiper_masked_frames": 0,
+    "wiper_masked_rate_pct": 0.0,
+    "hazard_detected_frames": 114,
+    "glare_index_median": 0.65,
+    "glare_index_max": 0.65,
+    "ohi_median": 2.43,
+    "d_vis_median_m": 33.9,
+    "v_advisory_median_kmh": 35.8
+  },
+  "by_condition": {
+    "daytime": {
+      "frames_evaluated": 37,
+      "drives": [
+        {
+          "drive_id": "val/105",
+          "frames": 31,
+          "description": "IDD-AW val/105 (daytime Indian hill/village road; mixed lighting across session)"
+        },
+        {
+          "drive_id": "val/91",
+          "frames": 6,
+          "description": "IDD-AW val/91 (daytime Indian town arterial road)"
+        }
+      ],
+      "weather_input": "dry",
+      "assumed_speed_kmh": 65.0,
+      "assumed_posted_limit_kmh": 40.0,
+      "latency_median_ms": 71.81,
+      "latency_p95_ms": 147.72,
+      "glare_index_median": 0.65,
+      "glare_index_max": 0.65,
+      "raw_glare_median": 1.0,
+      "raw_glare_max": 1.0,
+      "glare_activation_rate_pct": 94.6,
+      "speed_clamped_rate_pct": 13.5,
+      "unassessable_frames": 0,
+      "unassessable_rate_pct": 0.0,
+      "wiper_masked_frames": 0,
+      "wiper_masked_rate_pct": 0.0,
+      "hazard_detected_frames": 36,
+      "baseline_detected_frames": 5,
+      "d_vis_median_m": 33.9,
+      "ohi_median": 2.43,
+      "ohi_max": 2.43,
+      "v_advisory_median_kmh": 35.8,
+      "hud_advisory_median_kmh": 35,
+      "laplacian_var_median": 2327.25,
+      "frame_std_median": 82.2,
+      "mode_counts": {
+        "GLARE_VEIL_ECLIPSE": 35,
+        "NIGHT_STACK_FREESPACE": 2
+      },
+      "risk_level_counts": {
+        "BLIND_OVERSPEED": 37
+      }
+    },
+    "night": {
+      "frames_evaluated": 40,
+      "drives": [
+        {
+          "drive_id": "val/106",
+          "frames": 25,
+          "description": "IDD-AW val/106 (dark night Indian highway with oncoming headlight glare)"
+        },
+        {
+          "drive_id": "val/22",
+          "frames": 15,
+          "description": "IDD-AW val/22 (night/low-light Indian street; later frames brighter)"
+        }
+      ],
+      "weather_input": "dry",
+      "assumed_speed_kmh": 72.0,
+      "assumed_posted_limit_kmh": 80.0,
+      "latency_median_ms": 41.05,
+      "latency_p95_ms": 97.1,
+      "glare_index_median": 0.015,
+      "glare_index_max": 0.65,
+      "raw_glare_median": 0.024,
+      "raw_glare_max": 1.0,
+      "glare_activation_rate_pct": 35.0,
+      "speed_clamped_rate_pct": 0.0,
+      "unassessable_frames": 0,
+      "unassessable_rate_pct": 0.0,
+      "wiper_masked_frames": 0,
+      "wiper_masked_rate_pct": 0.0,
+      "hazard_detected_frames": 40,
+      "baseline_detected_frames": 25,
+      "d_vis_median_m": 57.5,
+      "ohi_median": 1.67,
+      "ohi_max": 2.43,
+      "v_advisory_median_kmh": 51.4,
+      "hud_advisory_median_kmh": 50,
+      "laplacian_var_median": 946.01,
+      "frame_std_median": 34.42,
+      "mode_counts": {
+        "NIGHT_STACK_FREESPACE": 26,
+        "GLARE_VEIL_ECLIPSE": 14
+      },
+      "risk_level_counts": {
+        "BLIND_OVERSPEED": 40
+      }
+    },
+    "dusk": {
+      "frames_evaluated": 40,
+      "drives": [
+        {
+          "drive_id": "val/149",
+          "frames": 16,
+          "description": "IDD-AW val/149 (blue-hour dusk open Indian highway)"
+        },
+        {
+          "drive_id": "val/80",
+          "frames": 24,
+          "description": "IDD-AW val/80 (dusk/twilight multi-lane Indian road; wide sky brightness range)"
+        }
+      ],
+      "weather_input": "dry",
+      "assumed_speed_kmh": 75.0,
+      "assumed_posted_limit_kmh": 80.0,
+      "latency_median_ms": 37.77,
+      "latency_p95_ms": 65.6,
+      "glare_index_median": 0.001,
+      "glare_index_max": 0.65,
+      "raw_glare_median": 0.002,
+      "raw_glare_max": 1.0,
+      "glare_activation_rate_pct": 32.5,
+      "speed_clamped_rate_pct": 0.0,
+      "unassessable_frames": 0,
+      "unassessable_rate_pct": 0.0,
+      "wiper_masked_frames": 0,
+      "wiper_masked_rate_pct": 0.0,
+      "hazard_detected_frames": 38,
+      "baseline_detected_frames": 3,
+      "d_vis_median_m": 58.0,
+      "ohi_median": 1.78,
+      "ohi_max": 2.73,
+      "v_advisory_median_kmh": 51.7,
+      "hud_advisory_median_kmh": 50,
+      "laplacian_var_median": 284.45,
+      "frame_std_median": 61.97,
+      "mode_counts": {
+        "NIGHT_STACK_FREESPACE": 27,
+        "GLARE_VEIL_ECLIPSE": 13
+      },
+      "risk_level_counts": {
+        "BLIND_OVERSPEED": 40
+      }
+    },
+    "rain": {
+      "frames_evaluated": 40,
+      "drives": [
+        {
+          "drive_id": "val/41",
+          "frames": 24,
+          "description": "IDD-AW val/41 (rainy daytime Indian road with windshield droplets/streaks)"
+        },
+        {
+          "drive_id": "val/26",
+          "frames": 16,
+          "description": "IDD-AW val/26 (wet rainy Indian arterial road with asphalt reflections)"
+        }
+      ],
+      "weather_input": "heavy_rain",
+      "assumed_speed_kmh": 65.0,
+      "assumed_posted_limit_kmh": 60.0,
+      "latency_median_ms": 78.09,
+      "latency_p95_ms": 111.35,
+      "glare_index_median": 0.65,
+      "glare_index_max": 0.65,
+      "raw_glare_median": 1.0,
+      "raw_glare_max": 1.0,
+      "glare_activation_rate_pct": 100.0,
+      "speed_clamped_rate_pct": 0.0,
+      "unassessable_frames": 0,
+      "unassessable_rate_pct": 0.0,
+      "wiper_masked_frames": 0,
+      "wiper_masked_rate_pct": 0.0,
+      "hazard_detected_frames": 0,
+      "baseline_detected_frames": 9,
+      "d_vis_median_m": 17.6,
+      "ohi_median": 6.34,
+      "ohi_max": 6.34,
+      "v_advisory_median_kmh": 19.5,
+      "hud_advisory_median_kmh": 15,
+      "laplacian_var_median": 2648.55,
+      "frame_std_median": 78.82,
+      "mode_counts": {
+        "GLARE_VEIL_ECLIPSE": 40
+      },
+      "risk_level_counts": {
+        "GLARE_BLACKOUT": 40
+      }
+    }
+  },
+  "sequential_drive_diagnostic": {
+    "overall_summary": {
+      "total_frames_evaluated": 157,
+      "latency_median_ms": 4.81,
+      "latency_p95_ms": 166.89,
+      "latency_avg_ms": 30.11,
+      "baseline_latency_median_ms": 44.98,
+      "glare_activation_frames": 104,
+      "glare_activation_rate_pct": 66.2,
+      "speed_clamped_frames": 1,
+      "speed_clamped_rate_pct": 0.6,
+      "unassessable_frames": 0,
+      "unassessable_rate_pct": 0.0,
+      "wiper_masked_frames": 116,
+      "wiper_masked_rate_pct": 73.9,
+      "hazard_detected_frames": 38,
+      "glare_index_median": 0.91,
+      "glare_index_max": 1.0,
+      "ohi_median": 3.62,
+      "d_vis_median_m": 22.9,
+      "v_advisory_median_kmh": 26.9
+    },
+    "by_condition": {
+      "daytime": {
+        "frames_evaluated": 37,
+        "drives": [
+          {
+            "drive_id": "val/105",
+            "frames": 31,
+            "description": "IDD-AW val/105 (daytime Indian hill/village road; mixed lighting across session)"
+          },
+          {
+            "drive_id": "val/91",
+            "frames": 6,
+            "description": "IDD-AW val/91 (daytime Indian town arterial road)"
+          }
+        ],
+        "weather_input": "dry",
+        "assumed_speed_kmh": 65.0,
+        "assumed_posted_limit_kmh": 40.0,
+        "latency_median_ms": 3.51,
+        "latency_p95_ms": 93.58,
+        "glare_index_median": 0.992,
+        "glare_index_max": 1.0,
+        "raw_glare_median": 1.0,
+        "raw_glare_max": 1.0,
+        "glare_activation_rate_pct": 100.0,
+        "speed_clamped_rate_pct": 2.7,
+        "unassessable_frames": 0,
+        "unassessable_rate_pct": 0.0,
+        "wiper_masked_frames": 29,
+        "wiper_masked_rate_pct": 78.4,
+        "hazard_detected_frames": 8,
+        "baseline_detected_frames": 5,
+        "d_vis_median_m": 21.2,
+        "ohi_median": 3.88,
+        "ohi_max": 3.94,
+        "v_advisory_median_kmh": 25.4,
+        "hud_advisory_median_kmh": 25,
+        "laplacian_var_median": 2327.25,
+        "frame_std_median": 82.2,
+        "mode_counts": {
+          "GLARE_VEIL_ECLIPSE": 7,
+          "WIPER_MASKED": 29,
+          "DAYTIME_CORRIDOR": 1
+        },
+        "risk_level_counts": {
+          "BLIND_OVERSPEED": 3,
+          "GLARE_BLACKOUT": 33,
+          "CAUTION": 1
+        }
+      },
+      "night": {
+        "frames_evaluated": 40,
+        "drives": [
+          {
+            "drive_id": "val/106",
+            "frames": 25,
+            "description": "IDD-AW val/106 (dark night Indian highway with oncoming headlight glare)"
+          },
+          {
+            "drive_id": "val/22",
+            "frames": 15,
+            "description": "IDD-AW val/22 (night/low-light Indian street; later frames brighter)"
+          }
+        ],
+        "weather_input": "dry",
+        "assumed_speed_kmh": 72.0,
+        "assumed_posted_limit_kmh": 80.0,
+        "latency_median_ms": 4.15,
+        "latency_p95_ms": 61.01,
+        "glare_index_median": 0.023,
+        "glare_index_max": 0.999,
+        "raw_glare_median": 0.002,
+        "raw_glare_max": 1.0,
+        "glare_activation_rate_pct": 35.0,
+        "speed_clamped_rate_pct": 0.0,
+        "unassessable_frames": 0,
+        "unassessable_rate_pct": 0.0,
+        "wiper_masked_frames": 27,
+        "wiper_masked_rate_pct": 67.5,
+        "hazard_detected_frames": 13,
+        "baseline_detected_frames": 25,
+        "d_vis_median_m": 57.1,
+        "ohi_median": 1.69,
+        "ohi_max": 3.94,
+        "v_advisory_median_kmh": 51.2,
+        "hud_advisory_median_kmh": 50,
+        "laplacian_var_median": 946.01,
+        "frame_std_median": 34.42,
+        "mode_counts": {
+          "NIGHT_STACK_FREESPACE": 12,
+          "WIPER_MASKED": 27,
+          "GLARE_VEIL_ECLIPSE": 1
+        },
+        "risk_level_counts": {
+          "BLIND_OVERSPEED": 32,
+          "GLARE_BLACKOUT": 8
+        }
+      },
+      "dusk": {
+        "frames_evaluated": 40,
+        "drives": [
+          {
+            "drive_id": "val/149",
+            "frames": 16,
+            "description": "IDD-AW val/149 (blue-hour dusk open Indian highway)"
+          },
+          {
+            "drive_id": "val/80",
+            "frames": 24,
+            "description": "IDD-AW val/80 (dusk/twilight multi-lane Indian road; wide sky brightness range)"
+          }
+        ],
+        "weather_input": "dry",
+        "assumed_speed_kmh": 75.0,
+        "assumed_posted_limit_kmh": 80.0,
+        "latency_median_ms": 3.27,
+        "latency_p95_ms": 31.6,
+        "glare_index_median": 0.024,
+        "glare_index_max": 0.999,
+        "raw_glare_median": 0.002,
+        "raw_glare_max": 1.0,
+        "glare_activation_rate_pct": 32.5,
+        "speed_clamped_rate_pct": 0.0,
+        "unassessable_frames": 0,
+        "unassessable_rate_pct": 0.0,
+        "wiper_masked_frames": 31,
+        "wiper_masked_rate_pct": 77.5,
+        "hazard_detected_frames": 8,
+        "baseline_detected_frames": 3,
+        "d_vis_median_m": 57.1,
+        "ohi_median": 1.78,
+        "ohi_max": 4.42,
+        "v_advisory_median_kmh": 51.2,
+        "hud_advisory_median_kmh": 50,
+        "laplacian_var_median": 284.45,
+        "frame_std_median": 61.97,
+        "mode_counts": {
+          "NIGHT_STACK_FREESPACE": 8,
+          "WIPER_MASKED": 31,
+          "GLARE_VEIL_ECLIPSE": 1
+        },
+        "risk_level_counts": {
+          "BLIND_OVERSPEED": 35,
+          "GLARE_BLACKOUT": 5
+        }
+      },
+      "rain": {
+        "frames_evaluated": 40,
+        "drives": [
+          {
+            "drive_id": "val/41",
+            "frames": 24,
+            "description": "IDD-AW val/41 (rainy daytime Indian road with windshield droplets/streaks)"
+          },
+          {
+            "drive_id": "val/26",
+            "frames": 16,
+            "description": "IDD-AW val/26 (wet rainy Indian arterial road with asphalt reflections)"
+          }
+        ],
+        "weather_input": "heavy_rain",
+        "assumed_speed_kmh": 65.0,
+        "assumed_posted_limit_kmh": 60.0,
+        "latency_median_ms": 13.62,
+        "latency_p95_ms": 268.23,
+        "glare_index_median": 0.997,
+        "glare_index_max": 1.0,
+        "raw_glare_median": 1.0,
+        "raw_glare_max": 1.0,
+        "glare_activation_rate_pct": 100.0,
+        "speed_clamped_rate_pct": 0.0,
+        "unassessable_frames": 0,
+        "unassessable_rate_pct": 0.0,
+        "wiper_masked_frames": 29,
+        "wiper_masked_rate_pct": 72.5,
+        "hazard_detected_frames": 9,
+        "baseline_detected_frames": 9,
+        "d_vis_median_m": 14.0,
+        "ohi_median": 7.97,
+        "ohi_max": 7.97,
+        "v_advisory_median_kmh": 16.5,
+        "hud_advisory_median_kmh": 15,
+        "laplacian_var_median": 2648.55,
+        "frame_std_median": 78.82,
+        "mode_counts": {
+          "GLARE_VEIL_ECLIPSE": 2,
+          "WIPER_MASKED": 29,
+          "DEGRADED_RAIN_GLARE": 9
+        },
+        "risk_level_counts": {
+          "GLARE_BLACKOUT": 40
+        }
+      }
+    }
+  },
+  "proof_frames": [
+    {
+      "condition": "daytime",
+      "path": "results/real_proof_frames/proof_daytime.png",
+      "source_frame": "IDD-AW val/rgb/91/00000000_rgb.png",
+      "size_bytes": 239286,
+      "size_kb": 233.7,
+      "mode_used": "GLARE_VEIL_ECLIPSE",
+      "raw_glare_index": 1.0,
+      "glare_index": 0.65,
+      "risk_level": "BLIND_OVERSPEED",
+      "d_vis_m": 33.9,
+      "ohi": 2.43,
+      "v_advisory_kmh": 35.8,
+      "hud_advisory_kmh": 35,
+      "clamped_by_posted": false,
+      "detected": true
+    },
+    {
+      "condition": "night",
+      "path": "results/real_proof_frames/proof_night.png",
+      "source_frame": "IDD-AW val/rgb/106/00000000_rgb.png",
+      "size_bytes": 193187,
+      "size_kb": 188.7,
+      "mode_used": "NIGHT_STACK_FREESPACE",
+      "raw_glare_index": 0.036,
+      "glare_index": 0.023,
+      "risk_level": "BLIND_OVERSPEED",
+      "d_vis_m": 57.1,
+      "ohi": 1.69,
+      "v_advisory_kmh": 51.2,
+      "hud_advisory_kmh": 50,
+      "clamped_by_posted": false,
+      "detected": true
+    },
+    {
+      "condition": "dusk",
+      "path": "results/real_proof_frames/proof_dusk.png",
+      "source_frame": "IDD-AW val/rgb/149/00000000_rgb.png",
+      "size_bytes": 149401,
+      "size_kb": 145.9,
+      "mode_used": "NIGHT_STACK_FREESPACE",
+      "raw_glare_index": 0.0,
+      "glare_index": 0.0,
+      "risk_level": "BLIND_OVERSPEED",
+      "d_vis_m": 58.0,
+      "ohi": 1.78,
+      "v_advisory_kmh": 51.7,
+      "hud_advisory_kmh": 50,
+      "clamped_by_posted": false,
+      "detected": true
+    },
+    {
+      "condition": "rain",
+      "path": "results/real_proof_frames/proof_rain.png",
+      "source_frame": "IDD-AW val/rgb/41/00000000_rgb.png",
+      "size_bytes": 279118,
+      "size_kb": 272.6,
+      "mode_used": "GLARE_VEIL_ECLIPSE",
+      "raw_glare_index": 1.0,
+      "glare_index": 0.65,
+      "risk_level": "GLARE_BLACKOUT",
+      "d_vis_m": 17.6,
+      "ohi": 6.34,
+      "v_advisory_kmh": 19.5,
+      "hud_advisory_kmh": 15,
+      "clamped_by_posted": false,
+      "detected": false
+    }
+  ],
+  "observed_failure_cases": [
+    {
+      "type": "daytime_false_night_mode",
+      "frame": "val/105/00000000_rgb.png",
+      "mode_used": "GLARE_VEIL_ECLIPSE",
+      "raw_glare_index": 0.935,
+      "glare_index": 0.608,
+      "d_vis_m": 35.4,
+      "reason": "estimate_glare_and_veil_fast requires road_median > 78.0 AND sat_frac < 0.005; bright sky/overcast scenes or shaded asphalt fail this gate."
+    },
+    {
+      "type": "daytime_false_night_mode",
+      "frame": "val/105/00000001_rgb.png",
+      "mode_used": "GLARE_VEIL_ECLIPSE",
+      "raw_glare_index": 1.0,
+      "glare_index": 0.65,
+      "d_vis_m": 33.9,
+      "reason": "estimate_glare_and_veil_fast requires road_median > 78.0 AND sat_frac < 0.005; bright sky/overcast scenes or shaded asphalt fail this gate."
+    },
+    {
+      "type": "daytime_false_night_mode",
+      "frame": "val/105/00000002_rgb.png",
+      "mode_used": "GLARE_VEIL_ECLIPSE",
+      "raw_glare_index": 1.0,
+      "glare_index": 0.65,
+      "d_vis_m": 33.9,
+      "reason": "estimate_glare_and_veil_fast requires road_median > 78.0 AND sat_frac < 0.005; bright sky/overcast scenes or shaded asphalt fail this gate."
+    },
+    {
+      "type": "sparse_frame_false_wiper_masking",
+      "frames_affected": 116,
+      "of_total_frames": 157,
+      "rate_pct": 73.9,
+      "reason": "In sequential_drive mode without resetting between sparse IDD-AW snapshots, detect_wiper_sweep triggered falsely on scene jumps (diff < -26.0, cols_hit > 0.45, 0.025 < area_hit < 0.45), also causing 3-frame stacking ghosting."
+    },
+    {
+      "type": "daytime_sky_and_shade_misclassified_as_night_glare",
+      "frames_affected": 37,
+      "of_total_daytime_frames": 37,
+      "reason": "estimate_glare_and_veil_fast requires road_median > 78.0 AND sat_frac < 0.005; real Indian daytime scenes with bright overcast sky or shaded asphalt triggered night/glare mode on every daytime frame tested."
+    },
+    {
+      "type": "mixed_lighting_within_single_drive_session",
+      "drives_affected": [
+        "val/105",
+        "val/22",
+        "val/80",
+        "val/41",
+        "val/26"
+      ],
+      "reason": "Only val/106 (night glare), val/149 (blue-hour dusk), and val/91 (daytime) had uniform lighting across frames; IDD-AW groups sparse images across changing times/scenes inside one drive folder."
+    }
+  ],
+  "honest_limitations": [
+    "IDD-AW frames are sparse adverse-weather Indian road snapshots rather than continuous 15 FPS smartphone dashcam video with GPS speed or posted speed signs; test speeds and posted limits are explicitly assumed inputs.",
+    "No ground-truth obstacle bounding-box/distance recall scoring was performed here; hazard_detected_frames counts ROI anomaly detections only (not verified precision/recall).",
+    "Core vision and physics algorithms were NOT modified in this milestone; real-world false glare triggers, false wiper masking on scene jumps, and upper-ROI edge detections are reported transparently."
+  ]
+}

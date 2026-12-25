@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <title>Card 04: Pitch Deck (Novelty First) | NIVIS</title>
+  <title>Card 04: Pitch Deck (Novelty First) | VIRAM</title>
   <style>
     @page { size: 1280px 720px; margin: 0; }
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -63,7 +63,7 @@
   <section class="slide">
     <div>
       <span class="tag">Road Safety Innovation Challenge &amp; Hackathon 2027 | IIT Madras CoERS x PanIIT Odisha</span>
-      <h1 style="margin-top:30px;">NIVIS</h1>
+      <h1 style="margin-top:30px;">VIRAM</h1>
       <p style="font-size:22px;color:#fbbf24;font-weight:700;margin-top:6px;">Night Infrared Visibility &amp; IRC Speed</p>
       <p class="sub" style="font-size:21px;color:#e2e8f0;margin-top:14px;">
         Offline Mobile Visibility-Bounded Safe Speed (<code>OHI</code>), Clamped Village/Highway Advisory, and Crowdsourced CoERS <em>Sanjaya</em> Night-Audit Platform
@@ -115,7 +115,7 @@
         <tbody>
           <tr><td>Fixed ANPR / Radar Speed Camera</td><td>INR 10-15L</td><td>No (Expressways only)</td><td>Blinded at night/rain</td><td>Passive fine weeks later</td></tr>
           <tr><td>Luxury Car ADAS / Thermal</td><td>INR 2.5L+</td><td>Limited (Western lanes)</td><td>Thermal works, unaffordable</td><td>No rural OHI audit map</td></tr>
-          <tr style="background:rgba(16,185,129,0.14);"><td><strong>NIVIS (Tier-1 PoC / Tier-2 Roadmap)</strong></td><td><strong>INR 0 / 1,500</strong></td><td><strong>100% Yes (Airplane Mode)</strong></td><td><strong>Honest OHI (T1) / 35-55m NIR (T2)</strong></td><td><strong>Yes: Clamped HUD + Offline WAV + Sanjaya</strong></td></tr>
+          <tr style="background:rgba(16,185,129,0.14);"><td><strong>VIRAM (Tier-1 PoC / Tier-2 Roadmap)</strong></td><td><strong>INR 0 / 1,500</strong></td><td><strong>100% Yes (Airplane Mode)</strong></td><td><strong>Honest OHI (T1) / 35-55m NIR (T2)</strong></td><td><strong>Yes: Clamped HUD + Offline WAV + Sanjaya</strong></td></tr>
         </tbody>
       </table>
     </div>
@@ -164,7 +164,7 @@
           <ul>
             <li><strong>Airplane-Mode Mobile PWA:</strong> 480x270 on-device engine, Horizon Y-offset slider (35-65%), live camera/MP4 upload, 4 precached WAV cues, Night Cockpit HUD, and <code>UNASSESSABLE</code> test mode.</li>
             <li><strong>Odisha <em>Sanjaya</em> Map + Offline SVG Fallback:</strong> 6 real NH-16 &amp; untolled SH corridors, live logging, and 1-click GeoJSON download.</li>
-            <li><strong>Dual Verification Scripts:</strong> <code>benchmark_failures.py</code> (Controlled Synthetic Physics Stress-Test + fail-safe unit tests) and <code>evaluate_real_video.py</code> (evaluates any real night <code>.mp4</code> clip with p50/p95 ms and proof frames).</li>
+            <li><strong>Dual Verification Scripts:</strong> <code>scripts/benchmark_failures.py</code> (Controlled Synthetic Physics Stress-Test + fail-safe unit tests) and <code>scripts/evaluate_real_video.py</code> (evaluates any real night <code>.mp4</code> clip with p50/p95 ms and proof frames).</li>
           </ul>
         </div>
         <div class="panel">
@@ -174,7 +174,7 @@
             <li><strong>Honest Remaining Gap:</strong> Physical 850 nm pod assembly and multi-phone field testing on real NH-16 night traffic (dashboard reflection, H.264 dark-block noise, rain droplets, auto-exposure pumping) are next in Phase 1.</li>
           </ul>
           <div class="highlight-strip" style="background:rgba(245,158,11,0.14);border-color:#f59e0b;color:#fde68a;font-size:13.5px;">
-            <strong>Zero Fabricated Results:</strong> Synthetic stress-test numbers are explicitly labeled synthetic; real-clip evaluation runs directly through <code>evaluate_real_video.py</code>.
+            <strong>Zero Fabricated Results:</strong> Synthetic stress-test numbers are explicitly labeled synthetic; real-clip evaluation runs directly through <code>scripts/evaluate_real_video.py</code>.
           </div>
         </div>
       </div>
@@ -203,7 +203,7 @@
       <div class="grid-2" style="margin-top:12px;">
         <div class="panel" style="padding:12px 16px;">
           <h3 style="font-size:14.5px;">Fail-Safe &amp; Real-Video Verification</h3>
-          <p style="font-size:13.5px;"><strong>All Fail-Safe Checks PASS:</strong> Occluded lens, severe blur, stale GPS (&gt;3s), and poor GPS (&gt;25m) trigger <code>UNASSESSABLE</code>; glare attack/decay (0.65 -&gt; 0.436 at 1s) &amp; hysteresis verified. Real night <code>.mp4</code> clips audited via <code>evaluate_real_video.py</code>.</p>
+          <p style="font-size:13.5px;"><strong>All Fail-Safe Checks PASS:</strong> Occluded lens, severe blur, stale GPS (&gt;3s), and poor GPS (&gt;25m) trigger <code>UNASSESSABLE</code>; glare attack/decay (0.65 -&gt; 0.436 at 1s) &amp; hysteresis verified. Real night <code>.mp4</code> clips audited via <code>scripts/evaluate_real_video.py</code>.</p>
         </div>
         <div class="panel" style="padding:12px 16px;border-color:#f59e0b;">
           <h3 style="font-size:14.5px;">Honest Real-World Failure Modes</h3>
@@ -211,7 +211,7 @@
         </div>
       </div>
     </div>
-    <div class="footer"><span>Card 04 Topic 4: Impact &amp; Verification (benchmark_failures.py + evaluate_real_video.py)</span><span>Slide 5 / 9</span></div>
+    <div class="footer"><span>Card 04 Topic 4: Impact &amp; Verification (scripts/benchmark_failures.py + scripts/evaluate_real_video.py)</span><span>Slide 5 / 9</span></div>
   </section>
 
   <!-- SLIDE 6: 5. FEASIBILITY & ADOPTION -->
@@ -257,7 +257,7 @@
       <h2>From NH-16 Odisha to 6+ Lakh km of Untolled Rural Roads Nationwide</h2>
       <div class="grid-2">
         <div class="panel">
-          <h3>Why NIVIS Scales Effortlessly Across India</h3>
+          <h3>Why VIRAM Scales Effortlessly Across India</h3>
           <ul>
             <li><strong>Zero Infrastructure Bottleneck:</strong> Needs no toll plazas, fiber lines, roadside speed cameras, or grid power; works immediately on untolled village roads, MDRs, SHs, and NHs.</li>
             <li><strong>True Airplane-Mode Resilience:</strong> 480x270 pixel physics (&lt;12 ms JS CPU, &lt;35 MB RAM), precached WAV audio cues, and inline SVG corridor map run with zero cellular signal.</li>
@@ -284,9 +284,10 @@
       <h2>Full-Stack Road-Safety Physics, Vision, and Mobile Execution</h2>
       <div class="grid-2" style="margin-top:26px;">
         <div class="panel">
-          <h3>Shivansh Sahni (Project Lead &amp; Systems Architect)</h3>
-          <p style="margin-top:6px;"><strong>Institution:</strong> VIT Bhopal University</p>
-          <p style="margin-top:8px;"><strong>Core Ownership:</strong> End-to-end NIVIS architecture, IRC:73/SP:84 stopping sight distance &amp; posted speed clamping engine (<code>speed_physics.py</code>), vectorized vision pipeline &amp; fail-safe gates (<code>vision_physics.py</code>), real-video evaluation CLI (<code>evaluate_real_video.py</code>), and 480x270 Airplane-Mode Mobile PWA (<code>static/</code>).</p>
+          <h3>Team Contributors</h3>
+          <p style="margin-top:6px;"><strong>Shivansh Sahni</strong> (Project Lead &amp; Systems Architect, VIT Bhopal University): Architecture, IRC braking physics (<code>speed_physics.py</code>), vision pipeline (<code>vision_physics.py</code>), offline PWA (<code>static/</code>), Odisha <em>Sanjaya</em> audit &amp; Tier-2 spec, and PR #3 hardening follow-up.</p>
+          <p style="margin-top:8px;"><strong>Vaishnavi Mishra</strong>: Data provenance &amp; PWA lifecycle (PR #1), logging security, consent, coarsening &amp; revocation (PR #2), and security review fixes (PR #3).</p>
+          <p style="margin-top:8px;"><strong><code>namrathagowda0405</code></strong>: Security headers, rate limiting, 200 m / 60 s dedup, two-pass consensus, automated tests, IDD-AW real-world benchmarking, VIRAM rebrand, and docs.</p>
         </div>
         <div class="panel">
           <h3>Core Engineering Domains Covered</h3>
@@ -310,7 +311,7 @@
         <div class="panel">
           <h3>Next 6 Months Execution Roadmap</h3>
           <ul>
-            <li><strong>Jan 2027 (Weeks 1-4):</strong> Capture real NH-16 &amp; rural Odisha night dashcam dataset across 3 budget Android phones; benchmark real dashboard reflection, rain-droplet, and auto-exposure failure rates via <code>evaluate_real_video.py</code>.</li>
+            <li><strong>Jan 2027 (Weeks 1-4):</strong> Capture real NH-16 &amp; rural Odisha night dashcam dataset across 3 budget Android phones; benchmark real dashboard reflection, rain-droplet, and auto-exposure failure rates via <code>scripts/evaluate_real_video.py</code>.</li>
             <li><strong>Feb-Mar 2027:</strong> Build 5 exterior IP65 bumper-mounted IEC 62471 Class-1 850 nm pods + lightweight Android Go <code>libuvc</code> bridge; verify 35-55 m dark-cloth field range.</li>
             <li><strong>Apr-Jun 2027:</strong> Deploy 50-vehicle OSRTC + NHAI patrol pilot and publish Odisha Night-Visibility GeoJSON into <strong>CoERS <em>Sanjaya</em></strong>.</li>
           </ul>

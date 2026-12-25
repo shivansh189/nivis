@@ -1,5 +1,5 @@
 """
-NIVIS - Local Zero-Dependency Server & Offline Mobile PWA Host.
+VIRAM - Local Zero-Dependency Server & Offline Mobile PWA Host.
 
 Run with a single command:
     python app.py
@@ -17,8 +17,9 @@ import socket
 import mimetypes
 import threading
 import time
-from collections import OrderedDict
+from collections import OrderedDict, deque
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timezone
 from http.server import HTTPServer, SimpleHTTPRequestHandler
 from urllib.parse import urlparse
 
@@ -29,10 +30,17 @@ from engine.speed_physics import evaluate_speed_safety, VEHICLE_PROFILES, WEATHE
 from engine.sanjaya_audit import (
     build_sanjaya_geojson,
     build_session_provenance,
+    CONSENSUS_CONFIRMED,
+    CONSENSUS_SINGLE_PASS,
     DEMO_FALLBACK_COORDS,
+    evaluate_consensus_status,
+    haversine_distance_m,
     is_exact_fallback_coords,
+    is_qualifying_live_gps_observation,
     ODISHA_NIGHT_CORRIDORS,
     PUBLIC_COORD_DECIMALS,
+    SPATIAL_DEDUP_RADIUS_M,
+    TEMPORAL_DEDUP_WINDOW_S,
 )
 
 MAX_BODY_BYTES = 65536
@@ -44,6 +52,31 @@ MAX_REVOKED_KEYS = 1000
 REQUEST_TIMEOUT_S = 5.0
 MAX_CONCURRENT_WORKERS = 16
 MAX_PENDING_CONNECTIONS = 32
+LOG_RATE_LIMIT_MAX_REQUESTS = 10
+LOG_RATE_LIMIT_WINDOW_S = 60.0
+MAX_RATE_LIMIT_CLIENTS = 1024
+
+CONTENT_SECURITY_POLICY = "; ".join([
+    "default-src 'self'",
+    "script-src 'self' https://unpkg.com",
+    "style-src 'self' 'unsafe-inline' https://unpkg.com",
+    "img-src 'self' data: blob: https://*.basemaps.cartocdn.com",
+    "media-src 'self' blob:",
+    "connect-src 'self' https://*.basemaps.cartocdn.com https://unpkg.com",
+    "worker-src 'self'",
+    "manifest-src 'self'",
+    "font-src 'self'",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "frame-ancestors 'none'",
+    "form-action 'self'",
+])
+
+SECURITY_HEADERS = {
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Content-Security-Policy": CONTENT_SECURITY_POLICY,
+}
 
 ALLOWED_SENSOR_TIERS = {"tier1_phone_rgb", "tier2_nir_850nm"}
 ALLOWED_LIGHTING_REGIMES = {"night_glare", "night_dark", "daytime"}
@@ -55,9 +88,57 @@ STATE_LOCK = threading.Lock()
 BENCHMARK_LOCK = threading.Lock()
 LIVE_LOGGED_EVENTS: list[dict] = []
 LOG_IDEMPOTENCY_INDEX: OrderedDict[str, dict] = OrderedDict()
-EVENT_ID_TO_IDEM_KEY: dict[str, str] = {}
+EVENT_ID_TO_IDEM_KEYS: dict[str, set[str]] = {}
+EVENT_PASSES: dict[str, list[dict]] = {}
+EVENT_META: dict[str, dict] = {}
 REVOKED_IDEMPOTENCY_KEYS: OrderedDict[str, None] = OrderedDict()
 LIVE_EVENT_SEQ: int = 0
+
+
+class SlidingWindowRateLimiter:
+    """Thread-safe, LRU-bounded per-client sliding-window rate limiter."""
+
+    def __init__(
+        self,
+        max_requests: int = LOG_RATE_LIMIT_MAX_REQUESTS,
+        window_s: float = LOG_RATE_LIMIT_WINDOW_S,
+        max_clients: int = MAX_RATE_LIMIT_CLIENTS,
+    ):
+        self.max_requests = max(1, int(max_requests))
+        self.window_s = max(0.1, float(window_s))
+        self.max_clients = max(1, int(max_clients))
+        self._lock = threading.Lock()
+        self._hits: OrderedDict[str, deque[float]] = OrderedDict()
+
+    def allow(self, client_key: str, now: float | None = None) -> tuple[bool, float]:
+        ts = time.monotonic() if now is None else float(now)
+        cutoff = ts - self.window_s
+        with self._lock:
+            bucket = self._hits.get(client_key)
+            if bucket is None:
+                while len(self._hits) >= self.max_clients:
+                    self._hits.popitem(last=False)
+                bucket = deque()
+                self._hits[client_key] = bucket
+            else:
+                self._hits.move_to_end(client_key)
+
+            while bucket and bucket[0] <= cutoff:
+                bucket.popleft()
+
+            if len(bucket) >= self.max_requests:
+                retry_after = max(0.0, self.window_s - (ts - bucket[0]))
+                return False, retry_after
+
+            bucket.append(ts)
+            return True, 0.0
+
+    def reset(self) -> None:
+        with self._lock:
+            self._hits.clear()
+
+
+LOG_RATE_LIMITER = SlidingWindowRateLimiter()
 
 
 def _discover_local_hosts() -> set[str]:
@@ -88,15 +169,15 @@ def _discover_local_hosts() -> set[str]:
 def build_allowed_host_authorities(port: int) -> set[str]:
     """
     Explicit allowlist of valid Host authorities (defends against DNS rebinding).
-    Operators deploying behind a reverse proxy can add hosts via NIVIS_ALLOWED_HOSTS
-    (comma-separated, e.g. 'nivis.example.com,nivis.example.com:443').
+    Operators deploying behind a reverse proxy can add hosts via VIRAM_ALLOWED_HOSTS
+    (comma-separated, e.g. 'viram.example.com,viram.example.com:443').
     """
     allowed: set[str] = set()
     for h in _discover_local_hosts():
         allowed.add(h)
         if not (h.startswith("[") and "]:" in h) and (":" not in h or h.startswith("[")):
             allowed.add(f"{h}:{port}")
-    extra = os.environ.get("NIVIS_ALLOWED_HOSTS", "")
+    extra = os.environ.get("VIRAM_ALLOWED_HOSTS", "")
     for item in extra.split(","):
         cleaned = item.strip().lower()
         if cleaned:
@@ -104,20 +185,116 @@ def build_allowed_host_authorities(port: int) -> set[str]:
     return allowed
 
 
-def _record_live_event_locked(event: dict, idempotency_key: str) -> None:
+def _severity_from_ohi(ohi_val: float | None) -> str:
+    if ohi_val is None:
+        return "UNKNOWN"
+    if ohi_val >= 1.8:
+        return "CRITICAL"
+    return "HIGH"
+
+
+def _recompute_event_from_passes_locked(event: dict, passes: list[dict]) -> None:
+    """Recompute aggregate event fields and two-pass consensus tag from active non-revoked passes."""
+    primary = passes[0]
+    ohi_vals = [p["ohi"] for p in passes if p["ohi"] is not None]
+    dvis_vals = [p["d_vis_m"] for p in passes if p["d_vis_m"] is not None]
+    speed_vals = [p["speed_kmh"] for p in passes if p["speed_kmh"] is not None]
+    acc_vals = [p["gps_accuracy_m"] for p in passes if p["gps_accuracy_m"] is not None]
+
+    peak_ohi = round(max(ohi_vals), 2) if ohi_vals else None
+    min_dvis = round(min(dvis_vals), 1) if dvis_vals else None
+    avg_speed = round(sum(speed_vals) / len(speed_vals), 1) if speed_vals else None
+    qualifying_count = sum(1 for p in passes if p["is_qualifying_live_gps"])
+    consensus_status, confirmation_basis = evaluate_consensus_status(qualifying_count)
+
+    event["name"] = primary["name"]
+    event["district"] = primary["district"]
+    event["dominant_hazard"] = primary["hazard"]
+    event["avg_night_speed_kmh"] = avg_speed
+    event["measured_d_vis_m"] = min_dvis
+    event["peak_ohi"] = peak_ohi
+    event["severity"] = _severity_from_ohi(peak_ohi)
+    event["gps_accuracy_m"] = round(min(acc_vals), 1) if acc_vals else None
+    event["visibility_basis"] = "modelled_estimate" if min_dvis is not None else "unassessable"
+    event["pass_count"] = len(passes)
+    event["glare_events_per_night"] = len(passes)
+    event["consensus_status"] = consensus_status
+    event["confirmation_basis"] = confirmation_basis
+    event["first_observed_utc"] = passes[0]["utc"]
+    event["last_observed_utc"] = passes[-1]["utc"]
+
+    EVENT_META[event["id"]] = {
+        "last_observed_mono_s": max(p["mono_s"] for p in passes),
+        "is_live_gps": primary["is_qualifying_live_gps"],
+        "input_mode": primary["input_mode"],
+    }
+
+
+def _find_nearby_event_locked(
+    lat: float,
+    lon: float,
+    is_live_gps: bool,
+    input_mode: str,
+) -> tuple[dict, float] | None:
+    """
+    Find the closest compatible live event within SPATIAL_DEDUP_RADIUS_M.
+    Live GPS observations only match other live GPS observations so simulated/demo
+    logs can never suppress or falsely confirm real camera observations.
+    """
+    best_event = None
+    best_dist = SPATIAL_DEDUP_RADIUS_M + 1.0
+    for ev in LIVE_LOGGED_EVENTS:
+        meta = EVENT_META.get(ev["id"])
+        if meta is None:
+            continue
+        if is_live_gps:
+            if not meta["is_live_gps"]:
+                continue
+        else:
+            if meta["is_live_gps"] or meta["input_mode"] != input_mode:
+                continue
+        dist_m = haversine_distance_m(lat, lon, ev["lat"], ev["lon"])
+        if dist_m <= SPATIAL_DEDUP_RADIUS_M and dist_m < best_dist:
+            best_dist = dist_m
+            best_event = ev
+    if best_event is None:
+        return None
+    return best_event, best_dist
+
+
+def _record_live_event_locked(event: dict, pass_record: dict) -> None:
     while len(LIVE_LOGGED_EVENTS) >= MAX_LIVE_EVENTS:
         evicted = LIVE_LOGGED_EVENTS.pop(0)
-        evicted_key = EVENT_ID_TO_IDEM_KEY.pop(evicted["id"], None)
-        if evicted_key is not None:
-            LOG_IDEMPOTENCY_INDEX.pop(evicted_key, None)
+        evicted_id = evicted["id"]
+        evicted_keys = EVENT_ID_TO_IDEM_KEYS.pop(evicted_id, set())
+        for key in evicted_keys:
+            LOG_IDEMPOTENCY_INDEX.pop(key, None)
+        EVENT_PASSES.pop(evicted_id, None)
+        EVENT_META.pop(evicted_id, None)
+
+    idem_key = pass_record["idempotency_key"]
+    ev_id = event["id"]
+    EVENT_PASSES[ev_id] = [pass_record]
+    _recompute_event_from_passes_locked(event, EVENT_PASSES[ev_id])
     LIVE_LOGGED_EVENTS.append(event)
-    LOG_IDEMPOTENCY_INDEX[idempotency_key] = event
-    LOG_IDEMPOTENCY_INDEX.move_to_end(idempotency_key)
-    EVENT_ID_TO_IDEM_KEY[event["id"]] = idempotency_key
+    LOG_IDEMPOTENCY_INDEX[idem_key] = event
+    LOG_IDEMPOTENCY_INDEX.move_to_end(idem_key)
+    EVENT_ID_TO_IDEM_KEYS[ev_id] = {idem_key}
+
+
+def _append_pass_to_event_locked(event: dict, pass_record: dict) -> None:
+    ev_id = event["id"]
+    idem_key = pass_record["idempotency_key"]
+    passes = EVENT_PASSES.setdefault(ev_id, [])
+    passes.append(pass_record)
+    _recompute_event_from_passes_locked(event, passes)
+    LOG_IDEMPOTENCY_INDEX[idem_key] = event
+    LOG_IDEMPOTENCY_INDEX.move_to_end(idem_key)
+    EVENT_ID_TO_IDEM_KEYS.setdefault(ev_id, set()).add(idem_key)
 
 
 def _revoke_live_event_locked(idempotency_key: str) -> bool:
-    """Tombstone idempotency_key and purge any already-stored event matching it."""
+    """Tombstone idempotency_key and purge its observation pass (demoting or removing event as needed)."""
     while len(REVOKED_IDEMPOTENCY_KEYS) >= MAX_REVOKED_KEYS:
         REVOKED_IDEMPOTENCY_KEYS.popitem(last=False)
     REVOKED_IDEMPOTENCY_KEYS[idempotency_key] = None
@@ -127,12 +304,30 @@ def _revoke_live_event_locked(idempotency_key: str) -> bool:
     if existing is None:
         return False
     ev_id = existing.get("id")
-    if ev_id is not None:
-        EVENT_ID_TO_IDEM_KEY.pop(ev_id, None)
-    for idx, ev in enumerate(LIVE_LOGGED_EVENTS):
-        if ev.get("id") == ev_id:
-            LIVE_LOGGED_EVENTS.pop(idx)
-            break
+    if ev_id is None:
+        return False
+
+    keys = EVENT_ID_TO_IDEM_KEYS.get(ev_id)
+    if keys is not None:
+        keys.discard(idempotency_key)
+
+    passes = EVENT_PASSES.get(ev_id)
+    if passes is not None:
+        EVENT_PASSES[ev_id] = [p for p in passes if p["idempotency_key"] != idempotency_key]
+        remaining = EVENT_PASSES[ev_id]
+    else:
+        remaining = []
+
+    if not remaining:
+        EVENT_PASSES.pop(ev_id, None)
+        EVENT_META.pop(ev_id, None)
+        EVENT_ID_TO_IDEM_KEYS.pop(ev_id, None)
+        for idx, ev in enumerate(LIVE_LOGGED_EVENTS):
+            if ev.get("id") == ev_id:
+                LIVE_LOGGED_EVENTS.pop(idx)
+                break
+    else:
+        _recompute_event_from_passes_locked(existing, remaining)
     return True
 
 
@@ -235,11 +430,13 @@ class BoundedThreadingHTTPServer(HTTPServer):
         max_workers: int = MAX_CONCURRENT_WORKERS,
         max_pending: int = MAX_PENDING_CONNECTIONS,
         allowed_hosts: set[str] | None = None,
+        log_rate_limiter: SlidingWindowRateLimiter | None = None,
     ):
         self._max_workers = max(1, int(max_workers))
         self._max_pending = max(0, int(max_pending))
         self._admission_sem = threading.BoundedSemaphore(self._max_workers + self._max_pending)
-        self._executor = ThreadPoolExecutor(max_workers=self._max_workers, thread_name_prefix="nivis-http")
+        self._executor = ThreadPoolExecutor(max_workers=self._max_workers, thread_name_prefix="viram-http")
+        self.log_rate_limiter = log_rate_limiter if log_rate_limiter is not None else LOG_RATE_LIMITER
         super().__init__(server_address, RequestHandlerClass)
         bound_port = self.server_address[1]
         self.allowed_hosts = allowed_hosts if allowed_hosts is not None else build_allowed_host_authorities(bound_port)
@@ -258,11 +455,13 @@ class BoundedThreadingHTTPServer(HTTPServer):
             try:
                 request.settimeout(0.5)
                 body = b'{"error": "Server busy, too many concurrent connections"}'
+                sec_hdrs = "".join(f"{k}: {v}\r\n" for k, v in SECURITY_HEADERS.items()).encode("ascii")
                 resp = (
                     b"HTTP/1.1 503 Service Unavailable\r\n"
                     b"Content-Type: application/json; charset=utf-8\r\n"
                     b"Retry-After: 2\r\n"
-                    b"Connection: close\r\n"
+                    + sec_hdrs
+                    + b"Connection: close\r\n"
                     + f"Content-Length: {len(body)}\r\n\r\n".encode("ascii")
                     + body
                 )
@@ -289,7 +488,7 @@ class BoundedThreadingHTTPServer(HTTPServer):
             self._executor.shutdown(wait=False, cancel_futures=True)
 
 
-class NivisHandler(SimpleHTTPRequestHandler):
+class ViramHandler(SimpleHTTPRequestHandler):
     timeout = REQUEST_TIMEOUT_S
 
     def __init__(self, *args, **kwargs):
@@ -347,13 +546,13 @@ class NivisHandler(SimpleHTTPRequestHandler):
     def _expected_scheme(self) -> str:
         """
         Determines the externally visible request scheme for strict same-origin checking.
-        Defaults to 'http'. Supports explicit NIVIS_EXTERNAL_SCHEME ('http'|'https') or
-        X-Forwarded-Proto ONLY when NIVIS_TRUST_PROXY=1 is configured.
+        Defaults to 'http'. Supports explicit VIRAM_EXTERNAL_SCHEME ('http'|'https') or
+        X-Forwarded-Proto ONLY when VIRAM_TRUST_PROXY=1 is configured.
         """
-        configured = os.environ.get("NIVIS_EXTERNAL_SCHEME", "").strip().lower()
+        configured = os.environ.get("VIRAM_EXTERNAL_SCHEME", "").strip().lower()
         if configured in ("http", "https"):
             return configured
-        if os.environ.get("NIVIS_TRUST_PROXY", "").strip() == "1":
+        if os.environ.get("VIRAM_TRUST_PROXY", "").strip() == "1":
             xfp = (self.headers.get("X-Forwarded-Proto") or "").split(",", 1)[0].strip().lower()
             if xfp in ("http", "https"):
                 return xfp
@@ -396,13 +595,28 @@ class NivisHandler(SimpleHTTPRequestHandler):
                 break
             remaining -= len(chunk)
 
-    def _send_json(self, payload: dict | list, status: int = 200):
+    def _send_json(self, payload: dict | list, status: int = 200, extra_headers: dict[str, str] | None = None):
         raw = json.dumps(payload, indent=2).encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(raw)))
+        if extra_headers:
+            for hk, hv in extra_headers.items():
+                self.send_header(hk, hv)
         self.end_headers()
         self.wfile.write(raw)
+
+    def end_headers(self):
+        for hk, hv in SECURITY_HEADERS.items():
+            self.send_header(hk, hv)
+        super().end_headers()
+
+    def _client_rate_limit_key(self) -> str:
+        if os.environ.get("VIRAM_TRUST_PROXY", "").strip() == "1":
+            xff = (self.headers.get("X-Forwarded-For") or "").split(",", 1)[0].strip()
+            if xff:
+                return xff
+        return str(self.client_address[0]) if self.client_address else "unknown"
 
     def _send_file(self, abs_path: str, download_name: str | None = None):
         if not os.path.isfile(abs_path):
@@ -425,17 +639,12 @@ class NivisHandler(SimpleHTTPRequestHandler):
         path = parsed.path
 
         if path == "/api/benchmark":
-            report_path = os.path.join(ROOT_DIR, "results", "benchmark_report.json")
+            report_path = os.path.join(ROOT_DIR, "results", "synthetic_stress_test.json")
             # Synchronize benchmark generation & reads so concurrent requests never corrupt shared files
             with BENCHMARK_LOCK:
                 if not os.path.isfile(report_path):
-                    from benchmark_failures import run_benchmark
-                    prev_cwd = os.getcwd()
-                    try:
-                        os.chdir(ROOT_DIR)
-                        data = run_benchmark()
-                    finally:
-                        os.chdir(prev_cwd)
+                    from scripts.benchmark_failures import run_benchmark
+                    data = run_benchmark(output_dir=os.path.join(ROOT_DIR, "results"))
                 else:
                     with open(report_path, "r", encoding="utf-8") as f:
                         data = json.load(f)
@@ -453,7 +662,7 @@ class NivisHandler(SimpleHTTPRequestHandler):
             raw = json.dumps(payload, indent=2).encode("utf-8")
             self.send_response(200)
             self.send_header("Content-Type", "application/geo+json")
-            self.send_header("Content-Disposition", 'attachment; filename="nivis_odisha_sanjaya.geojson"')
+            self.send_header("Content-Disposition", 'attachment; filename="viram_odisha_sanjaya.geojson"')
             self.send_header("Content-Length", str(len(raw)))
             self.end_headers()
             self.wfile.write(raw)
@@ -657,6 +866,19 @@ class NivisHandler(SimpleHTTPRequestHandler):
             return self._send_json({"status": "revoked", "purged": purged, "total_live_logs": total_logs})
 
         if parsed.path == "/api/sanjaya/log":
+            limiter = getattr(self.server, "log_rate_limiter", LOG_RATE_LIMITER)
+            allowed, retry_after_s = limiter.allow(self._client_rate_limit_key())
+            if not allowed:
+                retry_hdr = str(max(1, math.ceil(retry_after_s)))
+                return self._send_json(
+                    {
+                        "error": "Rate limit exceeded for /api/sanjaya/log",
+                        "retry_after_s": round(retry_after_s, 1),
+                    },
+                    status=429,
+                    extra_headers={"Retry-After": retry_hdr},
+                )
+
             raw_key = data.get("idempotency_key")
             if not isinstance(raw_key, str):
                 return self._send_json(
@@ -679,6 +901,7 @@ class NivisHandler(SimpleHTTPRequestHandler):
                     dup_resp = {
                         "status": "duplicate",
                         "duplicate": True,
+                        "dedup_reason": "idempotency_key",
                         "event": dict(LOG_IDEMPOTENCY_INDEX[idempotency_key]),
                         "total_live_logs": len(LIVE_LOGGED_EVENTS),
                     }
@@ -735,22 +958,37 @@ class NivisHandler(SimpleHTTPRequestHandler):
                 lon = round(raw_lon, PUBLIC_COORD_DECIMALS)
                 coord_precision = "coarsened_3dp_min_reduction"
 
-            if ohi_val is None:
-                severity = "UNKNOWN"
-            elif ohi_val >= 1.8:
-                severity = "CRITICAL"
-            else:
-                severity = "HIGH"
-
             default_district = (
                 "Khurda, Odisha (Demo Fallback Coords)"
                 if provenance["coordinate_source"] == "demo_fallback_khurda"
                 else "Odisha Corridor (Session Log)"
             )
+            is_qualifying_live_gps = is_qualifying_live_gps_observation(
+                record_type=provenance["record_type"],
+                coordinate_source=provenance["coordinate_source"],
+                gps_consent=gps_consent_granted,
+            )
+            now_mono = time.monotonic()
+            now_utc = datetime.now(timezone.utc).isoformat()
+            pass_record = {
+                "idempotency_key": idempotency_key,
+                "mono_s": now_mono,
+                "utc": now_utc,
+                "name": _clean_text(data.get("name"), "Session Night-Glare Event"),
+                "district": _clean_text(data.get("district"), default_district),
+                "hazard": _clean_text(data.get("hazard"), "High OHI / glare session event (unverified)"),
+                "speed_kmh": round(speed_val, 1) if speed_val is not None else None,
+                "d_vis_m": round(d_vis_val, 1) if d_vis_val is not None else None,
+                "ohi": round(ohi_val, 2) if ohi_val is not None else None,
+                "gps_accuracy_m": round(gps_acc_val, 1) if gps_acc_val is not None else None,
+                "input_mode": provenance["input_mode"],
+                "is_qualifying_live_gps": is_qualifying_live_gps,
+            }
 
             dup_resp = None
             was_revoked = False
             event_copy = None
+            resp_status = "logged"
             total_logs = 0
             with STATE_LOCK:
                 if idempotency_key in REVOKED_IDEMPOTENCY_KEYS:
@@ -759,44 +997,79 @@ class NivisHandler(SimpleHTTPRequestHandler):
                     dup_resp = {
                         "status": "duplicate",
                         "duplicate": True,
+                        "dedup_reason": "idempotency_key",
                         "event": dict(LOG_IDEMPOTENCY_INDEX[idempotency_key]),
                         "total_live_logs": len(LIVE_LOGGED_EVENTS),
                     }
                 else:
-                    LIVE_EVENT_SEQ += 1
-                    event = {
-                        "id": f"LIVE-LOG-{LIVE_EVENT_SEQ:02d}",
-                        "name": _clean_text(data.get("name"), "Session Night-Glare Event"),
-                        "road_type": provenance["road_type"],
-                        "district": _clean_text(data.get("district"), default_district),
-                        "lat": lat,
-                        "lon": lon,
-                        "avg_night_speed_kmh": round(speed_val, 1) if speed_val is not None else None,
-                        "measured_d_vis_m": round(d_vis_val, 1) if d_vis_val is not None else None,
-                        "peak_ohi": round(ohi_val, 2) if ohi_val is not None else None,
-                        "glare_events_per_night": 1,
-                        "dominant_hazard": _clean_text(data.get("hazard"), "High OHI / glare session event (unverified)"),
-                        "recommended_fix": "Audit for anti-glare screen / retroreflective studs / night speed limit",
-                        "est_fix_cost_inr": 85000,
-                        "severity": severity,
-                        "record_type": provenance["record_type"],
-                        "is_seeded": provenance["is_seeded"],
-                        "input_mode": provenance["input_mode"],
-                        "coordinate_source": provenance["coordinate_source"],
-                        "coordinate_precision": coord_precision,
-                        "visibility_basis": provenance["visibility_basis"],
-                        "gps_accuracy_m": round(gps_acc_val, 1) if gps_acc_val is not None else None,
-                        "data_source": provenance["data_source"],
-                    }
-                    _record_live_event_locked(event, idempotency_key)
-                    event_copy = dict(event)
-                    total_logs = len(LIVE_LOGGED_EVENTS)
+                    nearby = _find_nearby_event_locked(
+                        lat=lat,
+                        lon=lon,
+                        is_live_gps=is_qualifying_live_gps,
+                        input_mode=provenance["input_mode"],
+                    )
+                    if nearby is not None:
+                        existing_ev, _dist_m = nearby
+                        existing_meta = EVENT_META[existing_ev["id"]]
+                        elapsed_s = now_mono - existing_meta["last_observed_mono_s"]
+                        if elapsed_s < TEMPORAL_DEDUP_WINDOW_S:
+                            dup_resp = {
+                                "status": "duplicate",
+                                "duplicate": True,
+                                "dedup_reason": "spatial_temporal",
+                                "event": dict(existing_ev),
+                                "total_live_logs": len(LIVE_LOGGED_EVENTS),
+                            }
+                        elif is_qualifying_live_gps and existing_meta["is_live_gps"]:
+                            _append_pass_to_event_locked(existing_ev, pass_record)
+                            event_copy = dict(existing_ev)
+                            total_logs = len(LIVE_LOGGED_EVENTS)
+                            resp_status = (
+                                "confirmed"
+                                if existing_ev["consensus_status"] == CONSENSUS_CONFIRMED
+                                else "logged"
+                            )
+
+                    if dup_resp is None and event_copy is None:
+                        LIVE_EVENT_SEQ += 1
+                        event = {
+                            "id": f"LIVE-LOG-{LIVE_EVENT_SEQ:02d}",
+                            "name": pass_record["name"],
+                            "road_type": provenance["road_type"],
+                            "district": pass_record["district"],
+                            "lat": lat,
+                            "lon": lon,
+                            "avg_night_speed_kmh": pass_record["speed_kmh"],
+                            "measured_d_vis_m": pass_record["d_vis_m"],
+                            "peak_ohi": pass_record["ohi"],
+                            "glare_events_per_night": 1,
+                            "dominant_hazard": pass_record["hazard"],
+                            "recommended_fix": "Audit for anti-glare screen / retroreflective studs / night speed limit",
+                            "est_fix_cost_inr": 85000,
+                            "severity": _severity_from_ohi(pass_record["ohi"]),
+                            "record_type": provenance["record_type"],
+                            "is_seeded": provenance["is_seeded"],
+                            "input_mode": provenance["input_mode"],
+                            "coordinate_source": provenance["coordinate_source"],
+                            "coordinate_precision": coord_precision,
+                            "visibility_basis": provenance["visibility_basis"],
+                            "gps_accuracy_m": pass_record["gps_accuracy_m"],
+                            "consensus_status": CONSENSUS_SINGLE_PASS,
+                            "pass_count": 1,
+                            "confirmation_basis": "single_observation",
+                            "first_observed_utc": now_utc,
+                            "last_observed_utc": now_utc,
+                            "data_source": provenance["data_source"],
+                        }
+                        _record_live_event_locked(event, pass_record)
+                        event_copy = dict(event)
+                        total_logs = len(LIVE_LOGGED_EVENTS)
 
             if was_revoked:
                 return self._send_json({"error": "Log consent revoked for this idempotency_key", "revoked": True}, status=409)
             if dup_resp is not None:
                 return self._send_json(dup_resp)
-            return self._send_json({"status": "logged", "duplicate": False, "event": event_copy, "total_live_logs": total_logs})
+            return self._send_json({"status": resp_status, "duplicate": False, "event": event_copy, "total_live_logs": total_logs})
 
         self.send_error(404, "Endpoint not found")
 
@@ -807,9 +1080,9 @@ class NivisHandler(SimpleHTTPRequestHandler):
 
 def main():
     port = int(os.environ.get("PORT", "8000"))
-    server = BoundedThreadingHTTPServer(("0.0.0.0", port), NivisHandler)
+    server = BoundedThreadingHTTPServer(("0.0.0.0", port), ViramHandler)
     print("=" * 72)
-    print(f" NIVIS Offline Mobile PWA & Audit Server running! (workers={MAX_CONCURRENT_WORKERS})")
+    print(f" VIRAM Offline Mobile PWA & Audit Server running! (workers={MAX_CONCURRENT_WORKERS})")
     print(f"   -> Open on this PC : http://localhost:{port}")
     print(f"   -> Open on Phone   : http://<your-local-wifi-ip>:{port}")
     print(f"   -> Press Ctrl+C to stop")
@@ -817,7 +1090,7 @@ def main():
     try:
         server.serve_forever()
     except KeyboardInterrupt:
-        print("\nShutting down NIVIS server.")
+        print("\nShutting down VIRAM server.")
         server.server_close()
 
 

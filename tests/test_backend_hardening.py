@@ -1,0 +1,484 @@
+"""Focused automated tests for VIRAM backend hardening milestone.
+
+Covers:
+  1. HTTP security headers (X-Content-Type-Options, X-Frame-Options, CSP)
+  2. Per-client sliding-window rate limiting on POST /api/sanjaya/log
+  3. Spatial-temporal deduplication (200 m radius, 60 s window) alongside idempotency keys
+  4. Two-pass consensus tagging (Single-Pass vs Confirmed Blackspot) + revoke demotion
+  5. Preservation of PR #1, PR #2, PR #3, and 14788d1 validations
+"""
+
+from __future__ import annotations
+
+import http.client
+import json
+import os
+import socket
+import sys
+import threading
+import unittest
+from unittest import mock
+
+ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if ROOT_DIR not in sys.path:
+    sys.path.insert(0, ROOT_DIR)
+
+import app
+from engine.sanjaya_audit import (
+    CONSENSUS_CONFIRMED,
+    CONSENSUS_SEEDED,
+    CONSENSUS_SINGLE_PASS,
+    DEMO_FALLBACK_COORDS,
+    SPATIAL_DEDUP_RADIUS_M,
+    TEMPORAL_DEDUP_WINDOW_S,
+    build_sanjaya_geojson,
+    evaluate_consensus_status,
+    haversine_distance_m,
+)
+
+
+def _reset_app_state() -> None:
+    with app.STATE_LOCK:
+        app.LIVE_LOGGED_EVENTS.clear()
+        app.LOG_IDEMPOTENCY_INDEX.clear()
+        app.EVENT_ID_TO_IDEM_KEYS.clear()
+        app.EVENT_PASSES.clear()
+        app.EVENT_META.clear()
+        app.REVOKED_IDEMPOTENCY_KEYS.clear()
+        app.LIVE_EVENT_SEQ = 0
+    app.LOG_RATE_LIMITER.reset()
+
+
+def _live_gps_payload(
+    key: str,
+    lat: float = 20.2004,
+    lon: float = 85.7004,
+    ohi: float = 1.9,
+    d_vis_m: float = 32.0,
+    speed_kmh: float = 74.0,
+    gps_accuracy_m: float = 8.0,
+) -> dict:
+    return {
+        "name": f"Live Pass {key}",
+        "lat": lat,
+        "lon": lon,
+        "speed_kmh": speed_kmh,
+        "d_vis_m": d_vis_m,
+        "ohi": ohi,
+        "hazard": "White LED glare",
+        "input_mode": "camera",
+        "coordinate_source": "device_gps_unverified",
+        "gps_consent": True,
+        "gps_accuracy_m": gps_accuracy_m,
+        "idempotency_key": key,
+    }
+
+
+def _sim_payload(key: str, lat: float = DEMO_FALLBACK_COORDS[0], lon: float = DEMO_FALLBACK_COORDS[1]) -> dict:
+    return {
+        "name": f"Sim Pass {key}",
+        "lat": lat,
+        "lon": lon,
+        "speed_kmh": 78.0,
+        "d_vis_m": 34.0,
+        "ohi": 1.97,
+        "hazard": "Simulation glare",
+        "input_mode": "sim",
+        "coordinate_source": "demo_fallback_khurda",
+        "gps_consent": False,
+        "idempotency_key": key,
+    }
+
+
+class TestUnitHelpers(unittest.TestCase):
+    def test_haversine_distance_accuracy(self):
+        self.assertEqual(haversine_distance_m(20.182, 85.616, 20.182, 85.616), 0.0)
+        # ~0.001 deg latitude is ~111 m (inside 200 m radius)
+        d_111 = haversine_distance_m(20.182, 85.616, 20.183, 85.616)
+        self.assertGreater(d_111, 100.0)
+        self.assertLess(d_111, SPATIAL_DEDUP_RADIUS_M)
+        # ~0.003 deg latitude is ~333 m (outside 200 m radius)
+        d_333 = haversine_distance_m(20.182, 85.616, 20.185, 85.616)
+        self.assertGreater(d_333, SPATIAL_DEDUP_RADIUS_M)
+
+    def test_consensus_status_helper(self):
+        self.assertEqual(evaluate_consensus_status(0), (CONSENSUS_SINGLE_PASS, "single_observation"))
+        self.assertEqual(evaluate_consensus_status(1), (CONSENSUS_SINGLE_PASS, "single_observation"))
+        self.assertEqual(
+            evaluate_consensus_status(2),
+            (CONSENSUS_CONFIRMED, "two_or_more_separated_live_gps_passes"),
+        )
+
+    def test_seeded_geojson_never_marked_confirmed(self):
+        fc = build_sanjaya_geojson()
+        self.assertGreater(len(fc["features"]), 0)
+        for feat in fc["features"]:
+            props = feat["properties"]
+            self.assertEqual(props["consensus_status"], CONSENSUS_SEEDED)
+            self.assertEqual(props["pass_count"], 0)
+            self.assertEqual(props["confirmation_basis"], "illustrative_seed")
+            self.assertTrue(props["is_seeded"])
+
+    def test_rate_limiter_sliding_window_and_lru_bound(self):
+        rl = app.SlidingWindowRateLimiter(max_requests=2, window_s=60.0, max_clients=2)
+        self.assertTrue(rl.allow("ip-1", now=0.0)[0])
+        self.assertTrue(rl.allow("ip-1", now=10.0)[0])
+        allowed, retry = rl.allow("ip-1", now=20.0)
+        self.assertFalse(allowed)
+        self.assertAlmostEqual(retry, 40.0, places=3)
+        # Once the oldest hit expires at t=60.0, request is allowed again
+        self.assertTrue(rl.allow("ip-1", now=60.0)[0])
+        # Separate client bucket is independent
+        self.assertTrue(rl.allow("ip-2", now=60.0)[0])
+        # Adding a 3rd client evicts LRU (ip-1), keeping memory bounded to max_clients=2
+        self.assertTrue(rl.allow("ip-3", now=60.0)[0])
+        self.assertEqual(len(rl._hits), 2)
+
+    def test_eviction_cleans_all_multi_pass_indices(self):
+        _reset_app_state()
+        with mock.patch.object(app, "MAX_LIVE_EVENTS", 2):
+            with app.STATE_LOCK:
+                ev1 = {"id": "LIVE-LOG-01", "lat": 20.1, "lon": 85.1}
+                p1a = {
+                    "idempotency_key": "k1a", "mono_s": 0.0, "utc": "2026-12-25T00:00:00+00:00",
+                    "name": "e1", "district": "d", "hazard": "h", "speed_kmh": 60.0,
+                    "d_vis_m": 30.0, "ohi": 1.8, "gps_accuracy_m": 5.0,
+                    "input_mode": "camera", "is_qualifying_live_gps": True,
+                }
+                p1b = {**p1a, "idempotency_key": "k1b", "mono_s": 90.0}
+                app._record_live_event_locked(ev1, p1a)
+                app._append_pass_to_event_locked(ev1, p1b)
+
+                for i, key in ((2, "k2"), (3, "k3")):
+                    ev = {"id": f"LIVE-LOG-0{i}", "lat": 20.1 + i * 0.1, "lon": 85.1}
+                    app._record_live_event_locked(ev, {**p1a, "idempotency_key": key})
+
+                self.assertEqual(len(app.LIVE_LOGGED_EVENTS), 2)
+                self.assertNotIn("k1a", app.LOG_IDEMPOTENCY_INDEX)
+                self.assertNotIn("k1b", app.LOG_IDEMPOTENCY_INDEX)
+                self.assertNotIn("LIVE-LOG-01", app.EVENT_PASSES)
+                self.assertNotIn("LIVE-LOG-01", app.EVENT_META)
+                self.assertNotIn("LIVE-LOG-01", app.EVENT_ID_TO_IDEM_KEYS)
+
+
+class TestBackendHardeningHTTP(unittest.TestCase):
+    def setUp(self):
+        _reset_app_state()
+        self.limiter = app.SlidingWindowRateLimiter(max_requests=10, window_s=60.0)
+        self.server = app.BoundedThreadingHTTPServer(
+            ("127.0.0.1", 0),
+            app.ViramHandler,
+            max_workers=4,
+            max_pending=4,
+            allowed_hosts=None,
+            log_rate_limiter=self.limiter,
+        )
+        self.port = self.server.server_address[1]
+        self.host_hdr = f"127.0.0.1:{self.port}"
+        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.thread.start()
+
+    def tearDown(self):
+        self.server.shutdown()
+        self.server.server_close()
+        self.thread.join(timeout=2.0)
+        _reset_app_state()
+
+    def _request(
+        self,
+        method: str,
+        path: str,
+        body: dict | bytes | None = None,
+        headers: dict[str, str] | None = None,
+    ) -> tuple[http.client.HTTPResponse, bytes]:
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5.0)
+        hdrs = {"Host": self.host_hdr}
+        payload_bytes = None
+        if isinstance(body, dict):
+            payload_bytes = json.dumps(body).encode("utf-8")
+            hdrs["Content-Type"] = "application/json"
+        elif isinstance(body, (bytes, bytearray)):
+            payload_bytes = bytes(body)
+        if headers:
+            hdrs.update(headers)
+        conn.request(method, path, body=payload_bytes, headers=hdrs)
+        resp = conn.getresponse()
+        raw = resp.read()
+        conn.close()
+        return resp, raw
+
+    def _assert_security_headers(self, resp_headers):
+        self.assertEqual(resp_headers.get("X-Content-Type-Options"), "nosniff")
+        self.assertEqual(resp_headers.get("X-Frame-Options"), "DENY")
+        csp = resp_headers.get("Content-Security-Policy", "")
+        self.assertIn("default-src 'self'", csp)
+        self.assertIn("script-src 'self' https://unpkg.com", csp)
+        self.assertNotIn("script-src 'self' 'unsafe-inline'", csp)
+        self.assertIn("style-src 'self' 'unsafe-inline' https://unpkg.com", csp)
+        self.assertIn("img-src 'self' data: blob: https://*.basemaps.cartocdn.com", csp)
+        self.assertIn("media-src 'self' blob:", csp)
+        self.assertIn("worker-src 'self'", csp)
+        self.assertIn("object-src 'none'", csp)
+        self.assertIn("frame-ancestors 'none'", csp)
+
+    def test_security_headers_on_static_api_and_errors(self):
+        for path in ("/", "/index.html", "/api/corridors", "/api/sanjaya/geojson", "/api/sanjaya/download", "/assets/nir_pod_schematic.svg"):
+            resp, _ = self._request("GET", path)
+            self.assertEqual(resp.status, 200, f"Unexpected status for {path}")
+            self._assert_security_headers(resp.headers)
+
+        resp_404, _ = self._request("GET", "/does-not-exist")
+        self.assertEqual(resp_404.status, 404)
+        self._assert_security_headers(resp_404.headers)
+
+        resp_post, _ = self._request("POST", "/api/sanjaya/log", _sim_payload("hdr-1"))
+        self.assertEqual(resp_post.status, 200)
+        self._assert_security_headers(resp_post.headers)
+
+        resp_phys, _ = self._request("POST", "/api/physics", {"speed_kmh": 70.0, "glare_index": 0.5})
+        self.assertEqual(resp_phys.status, 200)
+        self._assert_security_headers(resp_phys.headers)
+
+    def test_security_headers_on_503_overload(self):
+        busy_server = app.BoundedThreadingHTTPServer(
+            ("127.0.0.1", 0),
+            app.ViramHandler,
+            max_workers=1,
+            max_pending=0,
+        )
+        try:
+            # Exhaust admission semaphore directly to verify raw 503 response deterministically
+            self.assertTrue(busy_server._admission_sem.acquire(blocking=False))
+            c_sock, s_sock = socket.socketpair()
+            try:
+                busy_server.process_request(s_sock, ("127.0.0.1", 55555))
+                raw = c_sock.recv(4096).decode("ascii")
+            finally:
+                c_sock.close()
+            self.assertTrue(raw.startswith("HTTP/1.1 503 Service Unavailable"))
+            self.assertIn("X-Content-Type-Options: nosniff", raw)
+            self.assertIn("X-Frame-Options: DENY", raw)
+            self.assertIn("Content-Security-Policy:", raw)
+        finally:
+            busy_server._admission_sem.release()
+            busy_server.server_close()
+
+    def test_rate_limiting_applies_only_to_sanjaya_log(self):
+        tight_limiter = app.SlidingWindowRateLimiter(max_requests=2, window_s=60.0)
+        self.server.log_rate_limiter = tight_limiter
+
+        r1, _ = self._request("POST", "/api/sanjaya/log", _sim_payload("rl-1"))
+        r2, _ = self._request("POST", "/api/sanjaya/log", _sim_payload("rl-2"))
+        r3, raw3 = self._request("POST", "/api/sanjaya/log", _sim_payload("rl-3"))
+        self.assertEqual(r1.status, 200)
+        self.assertEqual(r2.status, 200)
+        self.assertEqual(r3.status, 429)
+        self._assert_security_headers(r3.headers)
+        self.assertIsNotNone(r3.headers.get("Retry-After"))
+        data3 = json.loads(raw3)
+        self.assertIn("retry_after_s", data3)
+
+        # /api/physics and /api/sanjaya/revoke remain accessible while log is rate-limited
+        rp, _ = self._request("POST", "/api/physics", {"speed_kmh": 60.0})
+        rr, _ = self._request("POST", "/api/sanjaya/revoke", {"idempotency_key": "rl-1"})
+        self.assertEqual(rp.status, 200)
+        self.assertEqual(rr.status, 200)
+
+    def test_spoofed_x_forwarded_for_ignored_without_trust_proxy(self):
+        tight_limiter = app.SlidingWindowRateLimiter(max_requests=1, window_s=60.0)
+        self.server.log_rate_limiter = tight_limiter
+
+        with mock.patch.dict(os.environ, {"VIRAM_TRUST_PROXY": "0"}, clear=False):
+            r1, _ = self._request("POST", "/api/sanjaya/log", _sim_payload("xff-1"), {"X-Forwarded-For": "1.2.3.4"})
+            r2, _ = self._request("POST", "/api/sanjaya/log", _sim_payload("xff-2"), {"X-Forwarded-For": "5.6.7.8"})
+        self.assertEqual(r1.status, 200)
+        self.assertEqual(r2.status, 429)
+
+    def test_spatial_temporal_dedup_and_idempotency_coexist(self):
+        clock = [1000.0]
+        with mock.patch.object(app.time, "monotonic", side_effect=lambda: clock[0]):
+            # First live GPS observation -> Single-Pass
+            r1, b1 = self._request("POST", "/api/sanjaya/log", _live_gps_payload("st-1", lat=20.2001, lon=85.7001))
+            d1 = json.loads(b1)
+            self.assertEqual(r1.status, 200)
+            self.assertEqual(d1["status"], "logged")
+            self.assertEqual(d1["event"]["consensus_status"], CONSENSUS_SINGLE_PASS)
+            self.assertEqual(d1["event"]["pass_count"], 1)
+            self.assertEqual(d1["total_live_logs"], 1)
+
+            # Different key, within 200 m (~111 m) and within 60 s (30 s later) -> spatial_temporal duplicate
+            clock[0] = 1030.0
+            r2, b2 = self._request("POST", "/api/sanjaya/log", _live_gps_payload("st-2", lat=20.2011, lon=85.7001))
+            d2 = json.loads(b2)
+            self.assertEqual(r2.status, 200)
+            self.assertEqual(d2["status"], "duplicate")
+            self.assertTrue(d2["duplicate"])
+            self.assertEqual(d2["dedup_reason"], "spatial_temporal")
+            self.assertEqual(d2["event"]["consensus_status"], CONSENSUS_SINGLE_PASS)
+            self.assertEqual(d2["event"]["pass_count"], 1)
+            self.assertEqual(d2["total_live_logs"], 1)
+
+            # Different key, > 200 m (~333 m) away within 60 s -> stored as distinct Single-Pass event
+            clock[0] = 1040.0
+            r3, b3 = self._request("POST", "/api/sanjaya/log", _live_gps_payload("st-3", lat=20.2031, lon=85.7001))
+            d3 = json.loads(b3)
+            self.assertEqual(r3.status, 200)
+            self.assertEqual(d3["status"], "logged")
+            self.assertEqual(d3["event"]["consensus_status"], CONSENSUS_SINGLE_PASS)
+            self.assertEqual(d3["total_live_logs"], 2)
+
+            # Same idempotency key after > 60 s still hits idempotency_key dedup (does NOT confirm!)
+            clock[0] = 1000.0 + TEMPORAL_DEDUP_WINDOW_S + 25.0
+            r4, b4 = self._request("POST", "/api/sanjaya/log", _live_gps_payload("st-1", lat=20.2001, lon=85.7001))
+            d4 = json.loads(b4)
+            self.assertEqual(r4.status, 200)
+            self.assertEqual(d4["status"], "duplicate")
+            self.assertTrue(d4["duplicate"])
+            self.assertEqual(d4["dedup_reason"], "idempotency_key")
+            self.assertEqual(d4["event"]["consensus_status"], CONSENSUS_SINGLE_PASS)
+            self.assertEqual(d4["event"]["pass_count"], 1)
+
+    def test_two_pass_consensus_promotion_and_revoke_demotion(self):
+        clock = [2000.0]
+        with mock.patch.object(app.time, "monotonic", side_effect=lambda: clock[0]):
+            r1, b1 = self._request(
+                "POST", "/api/sanjaya/log",
+                _live_gps_payload("c-1", lat=20.2001, lon=85.7001, ohi=1.6, d_vis_m=38.0),
+            )
+            d1 = json.loads(b1)
+            self.assertEqual(r1.status, 200)
+            self.assertEqual(d1["event"]["consensus_status"], CONSENSUS_SINGLE_PASS)
+            self.assertEqual(d1["event"]["severity"], "HIGH")
+
+            # Second distinct live GPS pass >= 60 s later and within 200 m -> Confirmed Blackspot
+            clock[0] = 2000.0 + TEMPORAL_DEDUP_WINDOW_S
+            r2, b2 = self._request(
+                "POST", "/api/sanjaya/log",
+                _live_gps_payload("c-2", lat=20.2011, lon=85.7001, ohi=2.1, d_vis_m=28.0),
+            )
+            d2 = json.loads(b2)
+            self.assertEqual(r2.status, 200)
+            self.assertEqual(d2["status"], "confirmed")
+            self.assertFalse(d2["duplicate"])
+            self.assertEqual(d2["total_live_logs"], 1)
+            ev = d2["event"]
+            self.assertEqual(ev["consensus_status"], CONSENSUS_CONFIRMED)
+            self.assertEqual(ev["pass_count"], 2)
+            self.assertEqual(ev["confirmation_basis"], "two_or_more_separated_live_gps_passes")
+            self.assertEqual(ev["peak_ohi"], 2.1)
+            self.assertEqual(ev["measured_d_vis_m"], 28.0)
+            self.assertEqual(ev["severity"], "CRITICAL")
+
+            # GeoJSON exposes consensus metadata cleanly
+            _, geo_raw = self._request("GET", "/api/sanjaya/geojson")
+            geo = json.loads(geo_raw)
+            live_feats = [f for f in geo["features"] if not f["properties"]["is_seeded"]]
+            self.assertEqual(len(live_feats), 1)
+            self.assertEqual(live_feats[0]["properties"]["consensus_status"], CONSENSUS_CONFIRMED)
+            self.assertEqual(live_feats[0]["properties"]["pass_count"], 2)
+            self.assertIsNotNone(live_feats[0]["properties"]["first_observed_utc"])
+            self.assertIsNotNone(live_feats[0]["properties"]["last_observed_utc"])
+
+            # Revoking second pass demotes back to Single-Pass and purges second pass metrics
+            rr, br = self._request("POST", "/api/sanjaya/revoke", {"idempotency_key": "c-2"})
+            self.assertEqual(rr.status, 200)
+            self.assertTrue(json.loads(br)["purged"])
+            self.assertEqual(len(app.LIVE_LOGGED_EVENTS), 1)
+            rem = app.LIVE_LOGGED_EVENTS[0]
+            self.assertEqual(rem["consensus_status"], CONSENSUS_SINGLE_PASS)
+            self.assertEqual(rem["pass_count"], 1)
+            self.assertEqual(rem["peak_ohi"], 1.6)
+            self.assertEqual(rem["measured_d_vis_m"], 38.0)
+            self.assertEqual(rem["severity"], "HIGH")
+
+            # Re-submitting revoked key returns 409
+            r_rev, _ = self._request(
+                "POST", "/api/sanjaya/log",
+                _live_gps_payload("c-2", lat=20.2011, lon=85.7001),
+            )
+            self.assertEqual(r_rev.status, 409)
+
+            # Revoking first pass removes the event completely
+            rr2, br2 = self._request("POST", "/api/sanjaya/revoke", {"idempotency_key": "c-1"})
+            self.assertEqual(rr2.status, 200)
+            self.assertTrue(json.loads(br2)["purged"])
+            self.assertEqual(json.loads(br2)["total_live_logs"], 0)
+
+    def test_simulation_logs_never_promote_or_suppress_live_camera(self):
+        clock = [3000.0]
+        with mock.patch.object(app.time, "monotonic", side_effect=lambda: clock[0]):
+            # Two simulation logs > 60 s apart at identical demo fallback coords stay Single-Pass
+            r1, b1 = self._request("POST", "/api/sanjaya/log", _sim_payload("s-1"))
+            clock[0] = 3090.0
+            r2, b2 = self._request("POST", "/api/sanjaya/log", _sim_payload("s-2"))
+            self.assertEqual(r1.status, 200)
+            self.assertEqual(r2.status, 200)
+            self.assertEqual(json.loads(b1)["event"]["consensus_status"], CONSENSUS_SINGLE_PASS)
+            self.assertEqual(json.loads(b2)["event"]["consensus_status"], CONSENSUS_SINGLE_PASS)
+            self.assertEqual(json.loads(b2)["status"], "logged")
+
+            # Live camera GPS at Khurda within 60 s of sim log is NOT suppressed
+            clock[0] = 3100.0
+            rlive, blive = self._request(
+                "POST", "/api/sanjaya/log",
+                _live_gps_payload("live-khd", lat=DEMO_FALLBACK_COORDS[0], lon=DEMO_FALLBACK_COORDS[1]),
+            )
+            dlive = json.loads(blive)
+            self.assertEqual(rlive.status, 200)
+            self.assertFalse(dlive["duplicate"])
+            self.assertEqual(dlive["event"]["consensus_status"], CONSENSUS_SINGLE_PASS)
+            self.assertEqual(dlive["event"]["coordinate_source"], "device_gps_unverified")
+
+    def test_pr1_pr2_pr3_and_14788d1_validations_preserved(self):
+        # GPS consent required for non-fallback coordinates (PR #2)
+        no_consent = _live_gps_payload("no-c", lat=20.25, lon=85.75)
+        no_consent["gps_consent"] = False
+        r_nc, _ = self._request("POST", "/api/sanjaya/log", no_consent)
+        self.assertEqual(r_nc.status, 400)
+
+        # Device GPS claim downgraded outside camera mode (PR #1)
+        spoof_vid = {
+            "name": "Video spoof",
+            "lat": 20.25,
+            "lon": 85.75,
+            "speed_kmh": 60,
+            "d_vis_m": 40,
+            "ohi": 1.5,
+            "input_mode": "video",
+            "coordinate_source": "device_gps_unverified",
+            "gps_consent": True,
+            "gps_accuracy_m": 5.0,
+            "idempotency_key": "vid-1",
+        }
+        r_vid, b_vid = self._request("POST", "/api/sanjaya/log", spoof_vid)
+        ev_vid = json.loads(b_vid)["event"]
+        self.assertEqual(r_vid.status, 200)
+        self.assertEqual(ev_vid["coordinate_source"], "client_supplied_unverified")
+        self.assertIsNone(ev_vid["gps_accuracy_m"])
+        self.assertEqual(ev_vid["coordinate_precision"], "coarsened_3dp_min_reduction")
+        self.assertEqual(ev_vid["consensus_status"], CONSENSUS_SINGLE_PASS)
+
+        # Host & Origin checks (PR #2 / PR #3)
+        r_host, _ = self._request("POST", "/api/physics", {"speed_kmh": 60}, {"Host": "evil.example.com"})
+        r_orig, _ = self._request("POST", "/api/physics", {"speed_kmh": 60}, {"Origin": "http://evil.example.com"})
+        self.assertEqual(r_host.status, 403)
+        self.assertEqual(r_orig.status, 403)
+
+        # Strict POST framing (PR #3 / 14788d1)
+        r_ct, _ = self._request("POST", "/api/physics", b'{"speed_kmh":60}', {"Content-Type": "text/plain"})
+        r_te, _ = self._request("POST", "/api/physics", {"speed_kmh": 60}, {"Transfer-Encoding": "chunked"})
+        r_big, _ = self._request("POST", "/api/physics", b"{" + b" " * app.MAX_BODY_BYTES + b"}", {"Content-Type": "application/json"})
+        self.assertEqual(r_ct.status, 415)
+        self.assertEqual(r_te.status, 501)
+        self.assertEqual(r_big.status, 413)
+
+        # /api/physics domain validation (14788d1)
+        r_neg, _ = self._request("POST", "/api/physics", {"speed_kmh": -5})
+        r_glare, _ = self._request("POST", "/api/physics", {"speed_kmh": 60, "glare_index": 1.5})
+        r_bool, _ = self._request("POST", "/api/physics", {"speed_kmh": 60, "live_gps_mode": "yes"})
+        r_miss, _ = self._request("POST", "/api/physics", {"glare_index": 0.4})
+        self.assertEqual((r_neg.status, r_glare.status, r_bool.status, r_miss.status), (400, 400, 400, 400))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,7 +1,7 @@
 """
-NIVIS Lightweight Vision & Physics Engine (Vectorized NumPy + SciPy).
+VIRAM Lightweight Vision & Physics Engine (Vectorized NumPy + SciPy).
 
-Designed for strict parity with static/js/nivis_engine.js:
+Designed for strict parity with static/js/viram_engine.js:
   1. Fail-Safe UNASSESSABLE Gate (occluded/covered lens variance + Laplacian blur/defocus)
   2. Wiper-Sweep Rejection Filter (rejects fast full-width dark blade sweeps)
   3. Horizon-Locked Vertical Pitch Stabilization (cancels rural pothole shake)
@@ -225,7 +225,7 @@ def standard_baseline_detect(luma: np.ndarray, horizon_frac: float = 0.43) -> Fr
     )
 
 
-class NivisVisionEngine:
+class ViramVisionEngine:
     def __init__(self, fps: float = 15.0, horizon_frac: float = 0.43):
         self.fps = fps
         self.horizon_frac = horizon_frac

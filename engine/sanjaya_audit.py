@@ -18,6 +18,12 @@ ALLOWED_COORDINATE_SOURCES = ("device_gps_unverified", "device_gps", "demo_fallb
 DEMO_FALLBACK_COORDS = (20.1825, 85.6168)
 FALLBACK_COORD_TOLERANCE = 1e-6
 PUBLIC_COORD_DECIMALS = 3
+SPATIAL_DEDUP_RADIUS_M = 200.0
+TEMPORAL_DEDUP_WINDOW_S = 60.0
+CONSENSUS_SINGLE_PASS = "Single-Pass"
+CONSENSUS_CONFIRMED = "Confirmed Blackspot"
+CONSENSUS_SEEDED = "Seeded Illustrative"
+EARTH_RADIUS_M = 6371000.0
 
 # Seeded illustrative Odisha corridors (real corridor coordinates; visibility/OHI values are demo seeds, not field measurements)
 ODISHA_NIGHT_CORRIDORS = [
@@ -239,6 +245,43 @@ def is_exact_fallback_coords(lat: object, lon: object, tolerance: float = FALLBA
     )
 
 
+def haversine_distance_m(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+    """Great-circle distance in metres between two WGS-84 coordinates."""
+    phi1 = math.radians(lat1)
+    phi2 = math.radians(lat2)
+    dphi = math.radians(lat2 - lat1)
+    dlambda = math.radians(lon2 - lon1)
+    sin_dphi = math.sin(dphi / 2.0)
+    sin_dlambda = math.sin(dlambda / 2.0)
+    a = sin_dphi * sin_dphi + math.cos(phi1) * math.cos(phi2) * sin_dlambda * sin_dlambda
+    a = min(1.0, max(0.0, a))
+    return 2.0 * EARTH_RADIUS_M * math.asin(math.sqrt(a))
+
+
+def is_qualifying_live_gps_observation(
+    record_type: object,
+    coordinate_source: object,
+    gps_consent: bool,
+) -> bool:
+    """Only consented, live-camera GPS observations can participate in two-pass confirmation."""
+    return (
+        record_type == "session_logged_live_camera"
+        and coordinate_source == "device_gps_unverified"
+        and gps_consent is True
+    )
+
+
+def evaluate_consensus_status(qualifying_pass_count: int) -> tuple[str, str]:
+    """
+    Conservative two-pass consensus labeling:
+      - Fewer than 2 separated live-GPS passes -> Single-Pass
+      - 2+ separated live-GPS passes within 200 m -> Confirmed Blackspot
+    """
+    if qualifying_pass_count >= 2:
+        return CONSENSUS_CONFIRMED, "two_or_more_separated_live_gps_passes"
+    return CONSENSUS_SINGLE_PASS, "single_observation"
+
+
 def build_sanjaya_geojson(extra_events: list[dict] | None = None) -> dict:
     """
     Exports a CoERS Sanjaya / MoRTH GIS-compatible GeoJSON FeatureCollection
@@ -268,6 +311,13 @@ def build_sanjaya_geojson(extra_events: list[dict] | None = None) -> dict:
             if is_seeded
             else "SESSION_LOG_UNSPECIFIED (legacy/unclassified client payload; not field-measured)"
         )
+        consensus_status = pt.get("consensus_status") or (
+            CONSENSUS_SEEDED if is_seeded else CONSENSUS_SINGLE_PASS
+        )
+        pass_count = pt.get("pass_count", 0 if is_seeded else 1)
+        confirmation_basis = pt.get("confirmation_basis") or (
+            "illustrative_seed" if is_seeded else "single_observation"
+        )
 
         features.append(
             {
@@ -293,6 +343,11 @@ def build_sanjaya_geojson(extra_events: list[dict] | None = None) -> dict:
                     "coordinate_precision": pt.get("coordinate_precision", "corridor_reference" if is_seeded else "unspecified"),
                     "visibility_basis": visibility_basis,
                     "gps_accuracy_m": pt.get("gps_accuracy_m"),
+                    "consensus_status": consensus_status,
+                    "pass_count": pass_count,
+                    "confirmation_basis": confirmation_basis,
+                    "first_observed_utc": pt.get("first_observed_utc"),
+                    "last_observed_utc": pt.get("last_observed_utc"),
                     "data_source": data_source,
                     "exported_at_utc": datetime.now(timezone.utc).isoformat(),
                 },
@@ -301,7 +356,7 @@ def build_sanjaya_geojson(extra_events: list[dict] | None = None) -> dict:
 
     return {
         "type": "FeatureCollection",
-        "name": "NIVIS_Odisha_Night_Glare_Audit_Sanjaya",
+        "name": "VIRAM_Odisha_Night_Glare_Audit_Sanjaya",
         "crs": {"type": "name", "properties": {"name": "urn:ogc:def:crs:OGC:1.3:CRS84"}},
         "features": features,
     }

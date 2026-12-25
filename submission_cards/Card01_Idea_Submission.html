@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <title>Card 01: Idea Submission | NIVIS</title>
+  <title>Card 01: Idea Submission | VIRAM</title>
   <style>
     @page { size: A4; margin: 13mm; }
     body { font-family: "Segoe UI", Arial, sans-serif; color: #0f172a; line-height: 1.44; max-width: 820px; margin: 0 auto; padding: 16px; }
@@ -20,10 +20,10 @@
   </style>
 </head>
 <body>
-  <div class="print-note"><strong>Export to PDF:</strong> Press <code>Ctrl + P</code> -&gt; Destination: <em>Save as PDF</em> -&gt; Enable <em>Background graphics</em> -&gt; Save as <code>Card01_Idea_Submission_NIVIS.pdf</code>.</div>
+  <div class="print-note"><strong>Export to PDF:</strong> Press <code>Ctrl + P</code> -&gt; Destination: <em>Save as PDF</em> -&gt; Enable <em>Background graphics</em> -&gt; Save as <code>Card01_Idea_Submission_VIRAM.pdf</code>.</div>
   <div class="hdr">
     <span class="badge">CARD 01: IDEA SUBMISSION | ROAD SAFETY INNOVATION CHALLENGE &amp; HACKATHON 2027 (IIT MADRAS CoERS)</span>
-    <h1>NIVIS (Night Infrared Visibility &amp; IRC Speed): Offline Rural Night Safe-Speed &amp; Glare-Audit Platform</h1>
+    <h1>VIRAM (Night Infrared Visibility &amp; IRC Speed): Offline Rural Night Safe-Speed &amp; Glare-Audit Platform</h1>
     <p>Theme 1: Safer Speeds on Rural Roads and Highways | Target Finale: PanIIT Odisha Summit 2027</p>
   </div>
 
@@ -38,7 +38,7 @@
   <strong>Place &amp; Time:</strong> Rural National Highways (e.g., <strong>NH-16 Khurda-Balugaon-Rambha, Odisha</strong>) and untolled 2-lane undivided rural State/District Highways (e.g., SH-13 Puri-Konark, Cuttack-Athagarh MDR), primarily between <strong>7:00 PM and 5:00 AM</strong> and during monsoon rain.</p>
 
   <h2>4. Proposed Solution</h2>
-  <p><strong>NIVIS</strong> pairs a <strong>Working PoC Today (Tier-1: INR 0 Airplane-Mode Offline Mobile PWA)</strong> on any budget Android phone with a <strong>Validated Optical Extension / Hardware Roadmap (Tier-2: +INR 1,500 External-Emitter 850 nm NIR Pod)</strong>:</p>
+  <p><strong>VIRAM</strong> pairs a <strong>Working PoC Today (Tier-1: INR 0 Airplane-Mode Offline Mobile PWA)</strong> on any budget Android phone with a <strong>Validated Optical Extension / Hardware Roadmap (Tier-2: +INR 1,500 External-Emitter 850 nm NIR Pod)</strong>:</p>
   <ul>
     <li><strong>Clamped Safe Speed (<code>V_advisory = min(V_vis, V_curve, V_posted)</code>):</strong> Computes live IRC:73/SP:84 dry/wet braking distance vs. camera-measured visibility, never exceeding posted statutory village/highway limits, rounded conservatively down to 5 km/h steps on a scotopic-safe red/black Night Cockpit HUD with precached offline WAV audio alerts.</li>
     <li><strong>Self-Aware Night Vision &amp; Tier-2 850 nm Optical Roadmap:</strong> Runs 1D local-beam normalization, glare-veil subtraction, 3-frame stacking, wiper rejection, asymmetric human glare recovery (tau = 2.5 s), and an explicit <code>UNASSESSABLE</code> fail-safe (occlusion, blur, stale/poor GPS). Tier-2 mounts an IEC 62471 Class-1 capped 850 nm emitter <strong>externally on the front bumper/grille (IP65)</strong> for 35-55 m dark-cloth reach without windshield backscatter.</li>
@@ -54,7 +54,7 @@
 
   <h2>6. Road Safety Impact &amp; Measurement</h2>
   <p><strong>Target Outcome:</strong> Cut "overdriving headlights" night crashes with unlit cattle, stalled trucks, and pedestrians across untolled rural roads and NHs, while guiding INR 38K-2.1L anti-glare/lighting fixes.<br/>
-  <strong>How Measured:</strong> (1) % drop in night km driven at <code>OHI &gt; 1.15</code> on pilot fleets; (2) Controlled Synthetic Physics Stress-Test (<code>benchmark_failures.py</code>: <strong>3/3 wipers masked</strong>, <strong>0 FP in heavy rain vs. 10 FP baseline</strong>, <strong>40 km/h village limit clamped cleanly</strong>, <strong>100% UNASSESSABLE fail-safe pass</strong>) + real night <code>.mp4</code> verification via <code>evaluate_real_video.py</code>; (3) Post-fix reduction in corridor <code>peak_ohi</code> via <em>Sanjaya</em>.</p>
+  <strong>How Measured:</strong> (1) % drop in night km driven at <code>OHI &gt; 1.15</code> on pilot fleets; (2) Controlled Synthetic Physics Stress-Test (<code>scripts/benchmark_failures.py</code>: <strong>3/3 wipers masked</strong>, <strong>0 FP in heavy rain vs. 10 FP baseline</strong>, <strong>40 km/h village limit clamped cleanly</strong>, <strong>100% UNASSESSABLE fail-safe pass</strong>) + real night <code>.mp4</code> verification via <code>scripts/evaluate_real_video.py</code>; (3) Post-fix reduction in corridor <code>peak_ohi</code> via <em>Sanjaya</em>.</p>
 
   <h2>7. Evidence</h2>
   <div class="grid">

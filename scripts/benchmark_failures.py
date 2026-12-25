@@ -1,13 +1,13 @@
 """
-NIVIS - Controlled Synthetic Physics Stress-Test (Deterministic Edge-Case Verification).
+VIRAM - Controlled Synthetic Physics Stress-Test (Deterministic Edge-Case Verification).
 
 Run directly from repo root:
-    python benchmark_failures.py
+    python scripts/benchmark_failures.py
 
 Evaluates and compares across 6 deterministic rural India conditions:
   1. Standard Raw RGB Detector (baseline)
-  2. NIVIS Tier-1 (INR 0 Bare Budget Android Phone: Working PoC Today)
-  3. NIVIS Tier-2 (+INR 1,500 USB-C 850 nm NIR Pod: Validated Optical Extension)
+  2. VIRAM Tier-1 (INR 0 Bare Budget Android Phone: Working PoC Today)
+  3. VIRAM Tier-2 (+INR 1,500 USB-C 850 nm NIR Pod: Validated Optical Extension)
 
 Also verifies P0.1 posted speed clamping (Scenario 6 village limit = 40 km/h) and
 P0.2 fail-safe UNASSESSABLE gates (occluded lens, severe blur, stale/inaccurate GPS).
@@ -23,10 +23,11 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT_DIR)
 
 from engine.scene_simulator import render_rural_frame
-from engine.vision_physics import NivisVisionEngine, standard_baseline_detect
+from engine.vision_physics import ViramVisionEngine, standard_baseline_detect
 from engine.speed_physics import evaluate_speed_safety, GlareRecoveryAndHysteresis
 
 
@@ -119,7 +120,7 @@ def box_center_hit(pred: tuple[int, int, int, int] | None, gt: tuple[int, int, i
 
 def run_failsafe_verification() -> dict:
     """Deterministic unit checks for P0.2 UNASSESSABLE gates & asymmetric glare recovery."""
-    eng = NivisVisionEngine(fps=15.0)
+    eng = ViramVisionEngine(fps=15.0)
 
     # 1. Occluded / covered lens (near-zero variance)
     occluded = np.full((180, 320), 4.0, dtype=np.float32)
@@ -169,18 +170,18 @@ def run_failsafe_verification() -> dict:
     }
 
 
-def run_benchmark() -> dict:
+def run_benchmark(output_dir: str | None = None) -> dict:
     distances = np.linspace(82.0, 16.0, 45)
     report = {
         "benchmark_type": "Controlled Synthetic Physics Stress-Test (Deterministic Edge-Case Verification)",
-        "real_video_note": "See evaluate_real_video.py for real Indian night dashcam/phone MP4 verification.",
+        "real_video_note": "See scripts/evaluate_real_video.py for real Indian night dashcam/phone MP4 verification.",
         "scenarios": [],
         "failsafe_checks": run_failsafe_verification(),
         "summary": {},
     }
 
     print("=" * 102)
-    print(" NIVIS - CONTROLLED SYNTHETIC PHYSICS STRESS-TEST (DETERMINISTIC EDGE-CASE VERIFICATION)")
+    print(" VIRAM - CONTROLLED SYNTHETIC PHYSICS STRESS-TEST (DETERMINISTIC EDGE-CASE VERIFICATION)")
     print("=" * 102)
 
     for sc in SCENARIOS:
@@ -189,8 +190,8 @@ def run_benchmark() -> dict:
         posted_limit = sc["posted_limit_kmh"]
         v_ms = sc["speed_kmh"] / 3.6
 
-        eng_t1 = NivisVisionEngine(fps=15.0)
-        eng_t2 = NivisVisionEngine(fps=15.0)
+        eng_t1 = ViramVisionEngine(fps=15.0)
+        eng_t2 = ViramVisionEngine(fps=15.0)
 
         first_base_m, first_t1_m, first_t2_m = 0.0, 0.0, 0.0
         hits_base, hits_t1, hits_t2 = 0, 0, 0
@@ -364,28 +365,30 @@ def run_benchmark() -> dict:
         "avg_cpu_ms_per_frame": avg_ms,
         "estimated_fps_cpu": round(1000.0 / max(1.0, med_ms), 1),
         "honest_limitations": [
-            "Controlled Synthetic Physics Stress-Test results verify deterministic edge-case behavior; real highway field testing on Indian night dashcam footage (via evaluate_real_video.py) introduces additional challenges including interior dashboard windshield reflections, H.264 dark-block compression noise, rain droplets clinging to glass, and phone auto-exposure pumping.",
+            "Controlled Synthetic Physics Stress-Test results verify deterministic edge-case behavior; real highway field testing on Indian night dashcam footage (via scripts/evaluate_real_video.py) introduces additional challenges including interior dashboard windshield reflections, H.264 dark-block compression noise, rain droplets clinging to glass, and phone auto-exposure pumping.",
             "Tier-1 bare phone camera physically hits a visible-light photon wall on matte-black clothing beyond ~28 m in zero light (96.5% visible absorption); OHI Safe Speed Capping and posted-limit clamping protect the driver instead of claiming vision.",
             "Tier-2 850 nm NIR pod (Hardware Roadmap, realistic 35 to 55 m range) reveals dyed cotton clothing (45 to 80% reflectance at 850 nm), but carbon-black targets (rubber tires, wet asphalt) remain low-reflectance, older tungsten Halogen headlights still emit ~46% relative 850 nm IR, and heavy monsoon rain/fog scatter 850 nm light.",
             "UNASSESSABLE fail-safe suppresses speed estimates whenever the camera lens is occluded, severely blurred/defocused, or live GPS speed is missing, stale (>3.0 s), or inaccurate (>25 m).",
         ],
     }
 
-    os.makedirs("results", exist_ok=True)
-    tmp_json = os.path.join("results", f".benchmark_report.{os.getpid()}.tmp")
+    results_dir = output_dir or os.path.join(ROOT_DIR, "results")
+    os.makedirs(results_dir, exist_ok=True)
+    report_path = os.path.join(results_dir, "synthetic_stress_test.json")
+    tmp_json = os.path.join(results_dir, f".synthetic_stress_test.{os.getpid()}.tmp")
     with open(tmp_json, "w", encoding="utf-8") as f:
         json.dump(report, f, indent=2)
-    os.replace(tmp_json, os.path.join("results", "benchmark_report.json"))
+    os.replace(tmp_json, report_path)
 
-    save_charts(report)
+    save_charts(report, output_dir=results_dir)
     print("\n" + "=" * 102)
     print(f" Fail-Safe Checks: {report['failsafe_checks']}")
-    print(f" Saved results/benchmark_report.json & results/benchmark_charts.png | Median CPU: {med_ms} ms (p95: {p95_ms} ms)")
+    print(f" Saved results/synthetic_stress_test.json & results/benchmark_charts.png | Median CPU: {med_ms} ms (p95: {p95_ms} ms)")
     print("=" * 102)
     return report
 
 
-def save_charts(report: dict):
+def save_charts(report: dict, output_dir: str | None = None):
     rows = report["scenarios"]
     short_names = [
         "LED Glare\n+ Cattle",
@@ -401,7 +404,7 @@ def save_charts(report: dict):
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(13.8, 5.4), dpi=140)
     fig.patch.set_facecolor("#0b0f17")
     fig.suptitle(
-        "NIVIS: Controlled Synthetic Physics Stress-Test (Deterministic Edge-Case Verification)",
+        "VIRAM: Controlled Synthetic Physics Stress-Test (Deterministic Edge-Case Verification)",
         color="#f8fafc", fontsize=12.5, fontweight="bold", y=0.98,
     )
     for ax in (ax1, ax2):
@@ -418,8 +421,8 @@ def save_charts(report: dict):
     t2_vals = [r["tier2_nir_first_detect_m"] for r in rows]
 
     ax1.bar(x - w, b_vals, width=w, label="Standard Raw RGB Baseline", color="#64748b")
-    ax1.bar(x, t1_vals, width=w, label="NIVIS Tier-1 (INR 0 Phone PoC)", color="#f59e0b")
-    ax1.bar(x + w, t2_vals, width=w, label="NIVIS Tier-2 (+INR 1,500 850nm Roadmap)", color="#10b981")
+    ax1.bar(x, t1_vals, width=w, label="VIRAM Tier-1 (INR 0 Phone PoC)", color="#f59e0b")
+    ax1.bar(x + w, t2_vals, width=w, label="VIRAM Tier-2 (+INR 1,500 850nm Roadmap)", color="#10b981")
     ax1.set_xticks(x)
     ax1.set_xticklabels(short_names, color="#e2e8f0")
     ax1.set_ylabel("First Reliable Detection Distance (m)", color="#e2e8f0", fontweight="bold")
@@ -443,11 +446,13 @@ def save_charts(report: dict):
     ax2.set_ylim(0, 108)
     ax2.legend(facecolor="#0f172a", edgecolor="#334155", labelcolor="#e2e8f0", fontsize=8, loc="upper right")
 
+    results_dir = output_dir or os.path.join(ROOT_DIR, "results")
+    os.makedirs(results_dir, exist_ok=True)
     plt.tight_layout(rect=[0, 0, 1, 0.93])
-    tmp_png = os.path.join("results", f".benchmark_charts.{os.getpid()}.tmp.png")
+    tmp_png = os.path.join(results_dir, f".benchmark_charts.{os.getpid()}.tmp.png")
     plt.savefig(tmp_png, facecolor=fig.get_facecolor())
     plt.close(fig)
-    os.replace(tmp_png, os.path.join("results", "benchmark_charts.png"))
+    os.replace(tmp_png, os.path.join(results_dir, "benchmark_charts.png"))
 
 
 if __name__ == "__main__":

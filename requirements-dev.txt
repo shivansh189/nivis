@@ -1,0 +1,7 @@
+# Development, testing, packaging, and optional MP4 decoding tools.
+# Core runtime dependencies live in requirements.txt.
+pytest>=8.0.0
+python-docx>=1.2.0
+python-pptx>=1.0.2
+# Optional for direct .mp4 decoding in scripts/evaluate_real_video.py:
+# opencv-python>=4.9.0

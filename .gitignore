@@ -1,9 +1,41 @@
+# Python bytecode & caches
 __pycache__/
 *.py[cod]
 *$py.class
+*.egg-info/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+
+# Test & coverage outputs
+.coverage
+htmlcov/
+
+# Virtual environments
 .venv/
 venv/
+env/
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+
+# OS & editor artifacts
 .DS_Store
 Thumbs.db
+*.swp
+.vscode/
+.idea/
+
+# Archives, submission bundle & temporary benchmark files
 *.zip
-.env
+submission_bundle/
+results/.*.tmp*
+
+# Raw downloaded or recorded videos (do not commit large binaries)
+sample_data/*.mp4
+sample_data/*.webm
+sample_data/*.avi
+sample_data/*.mov
+sample_data/*.mkv

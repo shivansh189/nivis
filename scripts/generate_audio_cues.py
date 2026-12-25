@@ -1,5 +1,5 @@
 """
-Generate 4 tiny offline automotive-grade WAV alert cues for NIVIS PWA Airplane Mode.
+Generate 4 tiny offline automotive-grade WAV alert cues for VIRAM PWA Airplane Mode.
 Precached in static/sw.js and played via Web Audio API with zero network dependency.
 """
 

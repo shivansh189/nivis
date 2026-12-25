@@ -1,6 +1,6 @@
 {
   "type": "FeatureCollection",
-  "name": "NIVIS_Odisha_Night_Glare_Audit_Sanjaya",
+  "name": "VIRAM_Odisha_Night_Glare_Audit_Sanjaya",
   "crs": {
     "type": "name",
     "properties": {
@@ -34,10 +34,16 @@
         "is_seeded": true,
         "input_mode": "seeded",
         "coordinate_source": "corridor_reference_coords",
+        "coordinate_precision": "corridor_reference",
         "visibility_basis": "illustrative_seed",
         "gps_accuracy_m": null,
+        "consensus_status": "Seeded Illustrative",
+        "pass_count": 0,
+        "confirmation_basis": "illustrative_seed",
+        "first_observed_utc": null,
+        "last_observed_utc": null,
         "data_source": "SEEDED_ILLUSTRATIVE_DEMO (not field-measured)",
-        "exported_at_utc": "2026-12-25T10:50:05.994406+00:00"
+        "exported_at_utc": "2026-12-25T14:48:50.318994+00:00"
       }
     },
     {
@@ -66,10 +72,16 @@
         "is_seeded": true,
         "input_mode": "seeded",
         "coordinate_source": "corridor_reference_coords",
+        "coordinate_precision": "corridor_reference",
         "visibility_basis": "illustrative_seed",
         "gps_accuracy_m": null,
+        "consensus_status": "Seeded Illustrative",
+        "pass_count": 0,
+        "confirmation_basis": "illustrative_seed",
+        "first_observed_utc": null,
+        "last_observed_utc": null,
         "data_source": "SEEDED_ILLUSTRATIVE_DEMO (not field-measured)",
-        "exported_at_utc": "2026-12-25T10:50:05.994428+00:00"
+        "exported_at_utc": "2026-12-25T14:48:50.319047+00:00"
       }
     },
     {
@@ -98,10 +110,16 @@
         "is_seeded": true,
         "input_mode": "seeded",
         "coordinate_source": "corridor_reference_coords",
+        "coordinate_precision": "corridor_reference",
         "visibility_basis": "illustrative_seed",
         "gps_accuracy_m": null,
+        "consensus_status": "Seeded Illustrative",
+        "pass_count": 0,
+        "confirmation_basis": "illustrative_seed",
+        "first_observed_utc": null,
+        "last_observed_utc": null,
         "data_source": "SEEDED_ILLUSTRATIVE_DEMO (not field-measured)",
-        "exported_at_utc": "2026-12-25T10:50:05.994434+00:00"
+        "exported_at_utc": "2026-12-25T14:48:50.319067+00:00"
       }
     },
     {
@@ -130,10 +148,16 @@
         "is_seeded": true,
         "input_mode": "seeded",
         "coordinate_source": "corridor_reference_coords",
+        "coordinate_precision": "corridor_reference",
         "visibility_basis": "illustrative_seed",
         "gps_accuracy_m": null,
+        "consensus_status": "Seeded Illustrative",
+        "pass_count": 0,
+        "confirmation_basis": "illustrative_seed",
+        "first_observed_utc": null,
+        "last_observed_utc": null,
         "data_source": "SEEDED_ILLUSTRATIVE_DEMO (not field-measured)",
-        "exported_at_utc": "2026-12-25T10:50:05.994438+00:00"
+        "exported_at_utc": "2026-12-25T14:48:50.319079+00:00"
       }
     },
     {
@@ -162,10 +186,16 @@
         "is_seeded": true,
         "input_mode": "seeded",
         "coordinate_source": "corridor_reference_coords",
+        "coordinate_precision": "corridor_reference",
         "visibility_basis": "illustrative_seed",
         "gps_accuracy_m": null,
+        "consensus_status": "Seeded Illustrative",
+        "pass_count": 0,
+        "confirmation_basis": "illustrative_seed",
+        "first_observed_utc": null,
+        "last_observed_utc": null,
         "data_source": "SEEDED_ILLUSTRATIVE_DEMO (not field-measured)",
-        "exported_at_utc": "2026-12-25T10:50:05.994441+00:00"
+        "exported_at_utc": "2026-12-25T14:48:50.319089+00:00"
       }
     },
     {
@@ -194,10 +224,16 @@
         "is_seeded": true,
         "input_mode": "seeded",
         "coordinate_source": "corridor_reference_coords",
+        "coordinate_precision": "corridor_reference",
         "visibility_basis": "illustrative_seed",
         "gps_accuracy_m": null,
+        "consensus_status": "Seeded Illustrative",
+        "pass_count": 0,
+        "confirmation_basis": "illustrative_seed",
+        "first_observed_utc": null,
+        "last_observed_utc": null,
         "data_source": "SEEDED_ILLUSTRATIVE_DEMO (not field-measured)",
-        "exported_at_utc": "2026-12-25T10:50:05.994445+00:00"
+        "exported_at_utc": "2026-12-25T14:48:50.319098+00:00"
       }
     }
   ]
