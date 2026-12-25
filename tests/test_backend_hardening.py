@@ -610,6 +610,37 @@ class TestBackendHardeningHTTP(unittest.TestCase):
             self.assertTrue(d1.unassessable)
             self.assertTrue(d2.unassessable)
 
+    def test_feature_flags_healthz_and_error_telemetry(self):
+        # /healthz alias matches /api/health and exposes feature flags
+        r_hz, b_hz = self._request("GET", "/healthz")
+        self.assertEqual(r_hz.status, 200)
+        hz = json.loads(b_hz)
+        self.assertEqual(hz["status"], "ok")
+        self.assertTrue(hz["features"]["sanjaya_logging"])
+        self.assertTrue(hz["features"]["brotli_or_gzip"])
+
+        # Disabling sanjaya_logging via env flag returns 503 cleanly
+        with mock.patch.dict(os.environ, {"NIVIS_FF_SANJAYA_LOGGING": "0"}, clear=False):
+            r_off, _ = self._request("POST", "/api/sanjaya/log", _sim_payload("ff-off-1"))
+            self.assertEqual(r_off.status, 503)
+
+        # Disabling compression via env flag omits Content-Encoding even when client accepts gzip
+        with mock.patch.dict(os.environ, {"NIVIS_FF_COMPRESSION": "0"}, clear=False):
+            r_nc, _ = self._request("GET", "/api/benchmark", headers={"Accept-Encoding": "gzip"})
+            self.assertEqual(r_nc.status, 200)
+            self.assertIsNone(r_nc.getheader("Content-Encoding"))
+
+        # Client error telemetry records sanitized counter without PII
+        r_tel, b_tel = self._request(
+            "POST",
+            "/api/telemetry/error",
+            {"kind": "ui_error", "message": "Simulated render glitch"},
+        )
+        self.assertEqual(r_tel.status, 202)
+        tel_out = json.loads(b_tel)
+        self.assertEqual(tel_out["status"], "recorded")
+        self.assertGreaterEqual(tel_out["client_errors"], 1)
+
 
 if __name__ == "__main__":
     unittest.main()

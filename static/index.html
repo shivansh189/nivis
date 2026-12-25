@@ -17,6 +17,7 @@
         <h1>NIVIS</h1>
         <span id="sourceModePill" class="pill prov-demo">SIMULATED DEMO</span>
         <span id="assessPill" class="pill safe">ASSESSABLE</span>
+        <button id="btnThemeToggle" type="button" class="theme-btn" aria-label="Toggle Daylight or Dark theme">Daylight</button>
       </div>
       <p class="brand-sub">Night Visibility &amp; IRC Stopping-Distance Instrument</p>
     </div>
@@ -119,6 +120,7 @@
           <button id="btnCockpit" class="btn hud-launch">Night HUD</button>
           <button id="btnAudio" class="btn">Audio Cues: OFF</button>
         </div>
+        <p id="uploadErrorMsg" class="field-error" role="alert" hidden></p>
       </div>
 
       <!-- BAND 4: PROGRESSIVE DISCLOSURE - CALIBRATION & PARAMETERS -->
@@ -216,6 +218,7 @@
             <span>Share coarsened device GPS (~110 m grid, unverified; not anonymous) when logging in camera mode. Unchecking cancels or revokes pending GPS logs.</span>
           </label>
           <p id="logPreviewMeta" class="log-preview-meta">Pending payload: simulated scenario using demo fallback coordinates (Khurda, Odisha).</p>
+          <p id="logErrorMsg" class="field-error" role="alert" hidden></p>
           <div class="log-actions">
             <button id="btnLogSanjaya" class="btn danger">Log Glare Spot -&gt; Sanjaya</button>
           </div>
@@ -409,6 +412,8 @@
       <div>OHI RATIO<strong id="hudOhi">2.02x</strong></div>
     </div>
   </div>
+
+  <div id="toastStack" class="toast-stack" aria-live="polite" aria-atomic="false"></div>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script type="module" src="/js/app_ui.js"></script>

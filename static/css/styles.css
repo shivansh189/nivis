@@ -44,6 +44,35 @@
   --font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace;
 }
 
+/* High-contrast daylight cartographic paper theme (Night HUD remains true black OLED) */
+:root[data-theme="light"] {
+  --bg: #F3F1EA;
+  --surface: #FFFFFF;
+  --surface-deep: #E8E5DC;
+  --border: #C9C4B7;
+  --border-strong: #9B9587;
+
+  --ink: #101B1B;
+  --ink-muted: #3F4E4B;
+  --ink-faint: #62706C;
+
+  --copper: #A0522D;
+  --copper-text: #8A3F1D;
+  --citron: #8C6D14;
+
+  --safe: #256F4B;
+  --safe-ground: #E3F2EA;
+  --safe-text: #164C32;
+
+  --warn: #8C6D14;
+  --warn-ground: #FAF2D6;
+  --warn-text: #5E470A;
+
+  --danger: #C53027;
+  --danger-ground: #FCEAE8;
+  --danger-text: #8B1C16;
+}
+
 *, *::before, *::after {
   box-sizing: border-box;
   margin: 0;
@@ -1115,6 +1144,114 @@ input:focus-visible {
   nav.tabs button:active {
     transform: none;
   }
+  .toast-item {
+    animation: none;
+  }
+}
+
+.theme-btn {
+  padding: 3px 9px;
+  min-height: 28px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  background: var(--surface-deep);
+  color: var(--ink-muted);
+  border: 1px solid var(--border-strong);
+  border-radius: 2px;
+  cursor: pointer;
+}
+
+.theme-btn:hover {
+  border-color: var(--copper);
+  color: var(--ink);
+}
+
+.field-error {
+  margin-top: 8px;
+  padding: 7px 10px;
+  background: var(--danger-ground);
+  border-left: 3px solid var(--danger);
+  color: var(--danger-text);
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.field-error[hidden] {
+  display: none;
+}
+
+@keyframes toastIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.toast-stack {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 180;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: min(380px, calc(100vw - 32px));
+  pointer-events: none;
+}
+
+.toast-item {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--border-strong);
+  border-left: 4px solid var(--copper);
+  border-radius: 2px;
+  font-size: 12.5px;
+  animation: toastIn 150ms ease-out;
+}
+
+.toast-item.safe {
+  border-left-color: var(--safe);
+}
+
+.toast-item.warn {
+  border-left-color: var(--warn);
+}
+
+.toast-item.danger {
+  border-left-color: var(--danger);
+}
+
+.toast-action {
+  flex-shrink: 0;
+  min-height: 32px;
+  padding: 4px 10px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  background: var(--surface-deep);
+  color: var(--copper-text);
+  border: 1px solid var(--copper);
+  border-radius: 2px;
+  cursor: pointer;
+}
+
+.toast-action:hover {
+  background: var(--copper);
+  color: #ffffff;
 }
 
 /* Separate OLED Night Cockpit HUD (#000000 + AA/AAA red-spectrum only) */

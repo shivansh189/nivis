@@ -345,14 +345,116 @@ document.addEventListener("keydown", (e) => {
   }
 });
 
-// Global UI Error Boundary (vanilla JS equivalent of React ErrorBoundary)
+// Daylight / Dark Field Theme Toggle (Night Cockpit HUD always remains true black OLED)
+function applyFieldTheme(mode) {
+  const isLight = mode === "light";
+  if (document.documentElement && document.documentElement.dataset) {
+    if (isLight) document.documentElement.dataset.theme = "light";
+    else delete document.documentElement.dataset.theme;
+  }
+  const tBtn = document.getElementById("btnThemeToggle");
+  if (tBtn) {
+    tBtn.textContent = isLight ? "Dark" : "Daylight";
+    if (typeof tBtn.setAttribute === "function") {
+      tBtn.setAttribute("aria-pressed", isLight ? "true" : "false");
+    }
+  }
+  try {
+    if (typeof localStorage !== "undefined") {
+      localStorage.setItem("nivis_theme", isLight ? "light" : "dark");
+    }
+  } catch {
+    // Ignore private-mode storage errors
+  }
+}
+
+(() => {
+  let saved = "dark";
+  try {
+    if (typeof localStorage !== "undefined") {
+      saved = localStorage.getItem("nivis_theme") || "dark";
+    }
+  } catch {
+    saved = "dark";
+  }
+  applyFieldTheme(saved === "light" ? "light" : "dark");
+})();
+
+const themeToggleBtn = document.getElementById("btnThemeToggle");
+if (themeToggleBtn) {
+  themeToggleBtn.addEventListener("click", () => {
+    const curLight = Boolean(document.documentElement?.dataset?.theme === "light");
+    applyFieldTheme(curLight ? "dark" : "light");
+    showToast(curLight ? "Switched to Dark Field Instrument mode" : "Switched to Daylight high-contrast mode", "info", { durationMs: 2400 });
+  });
+}
+
+// Accessible Non-Blocking Toast Notifications (supports Undo action)
+function showToast(message, variant = "info", opts = {}) {
+  const stack = document.getElementById("toastStack");
+  if (!stack) return;
+  const durationMs = Number.isFinite(opts.durationMs) ? opts.durationMs : 4200;
+  const item = makeEl("div", "", `toast-item ${variant}`);
+  item.appendChild(makeEl("span", String(message || "")));
+  let dismissed = false;
+  const dismiss = () => {
+    if (dismissed) return;
+    dismissed = true;
+    if (typeof item.remove === "function") item.remove();
+    else if (item.parentNode && typeof item.parentNode.removeChild === "function") {
+      item.parentNode.removeChild(item);
+    }
+  };
+  if (opts.actionLabel && typeof opts.onAction === "function") {
+    const actBtn = makeEl("button", opts.actionLabel, "toast-action");
+    actBtn.type = "button";
+    actBtn.addEventListener("click", () => {
+      dismiss();
+      opts.onAction();
+    });
+    item.appendChild(actBtn);
+  }
+  stack.appendChild(item);
+  if (durationMs > 0) {
+    setTimeout(dismiss, durationMs);
+  }
+}
+
+function setFieldError(elementId, message) {
+  const el = document.getElementById(elementId);
+  if (!el) return;
+  if (!message) {
+    el.textContent = "";
+    el.hidden = true;
+  } else {
+    el.textContent = String(message);
+    el.hidden = false;
+  }
+}
+
+// Global UI Error Boundary (vanilla JS equivalent of React ErrorBoundary + local error telemetry)
+let lastReportedErrorAtMs = 0;
 function showUiErrorBoundary(reasonText) {
   const box = document.getElementById("uiErrorBoundary");
   const txt = document.getElementById("uiErrorBoundaryText");
-  if (txt && reasonText) {
-    txt.textContent = `Display guard caught an error (${String(reasonText).slice(0, 120)}). Core controls remain safe.`;
+  const cleanMsg = String(reasonText || "runtime error").slice(0, 120);
+  if (txt) {
+    txt.textContent = `Display guard caught an error (${cleanMsg}). Core controls remain safe.`;
   }
   if (box) box.hidden = false;
+  const now = Date.now();
+  if (now - lastReportedErrorAtMs > 5000 && typeof fetch === "function") {
+    lastReportedErrorAtMs = now;
+    try {
+      fetch("/api/telemetry/error", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ kind: "ui_error", message: cleanMsg }),
+      }).catch(() => {});
+    } catch {
+      // Never cascade error reporting
+    }
+  }
 }
 
 const reloadInstBtn = document.getElementById("btnReloadInstrument");
@@ -655,14 +757,18 @@ async function startCamera(deviceId = null) {
     document.getElementById("btnSim").classList.add("active-toggle");
     document.getElementById("btnCamera").classList.remove("active-toggle");
     updateSourceAndLogMeta();
-    alert("Camera unavailable (note: mobile browsers require localhost via adb reverse or HTTPS). Use Controlled Scenarios or Upload .MP4.");
+    setFieldError("uploadErrorMsg", "Camera unavailable (mobile browsers require localhost via adb reverse or HTTPS). Use Demo Scene or Upload MP4.");
+    showToast("Camera unavailable - switched back to Demo Scene", "warn");
   }
 }
 
-document.getElementById("btnCamera").addEventListener("click", () => startCamera());
+document.getElementById("btnCamera").addEventListener("click", () => {
+  setFieldError("uploadErrorMsg", "");
+  startCamera();
+});
 cameraSelect.addEventListener("change", () => startCamera(cameraSelect.value));
 
-// Upload custom .MP4 dashcam clip (with MIME type & size validation)
+// Upload custom .MP4 dashcam clip (with MIME type & size validation + inline form errors)
 const MAX_VIDEO_UPLOAD_BYTES = 250 * 1024 * 1024; // 250 MB safety cap for mobile memory
 const ALLOWED_VIDEO_EXT_RE = /\.(mp4|webm|mov|m4v|mkv)$/i;
 
@@ -672,15 +778,20 @@ document.getElementById("videoUpload").addEventListener("change", async (e) => {
   const mimeOk = typeof file.type === "string" && file.type.startsWith("video/");
   const extOk = typeof file.name === "string" && ALLOWED_VIDEO_EXT_RE.test(file.name);
   if (file.type && !mimeOk && !extOk) {
-    if (typeof alert === "function") alert("Unsupported file type. Please select an MP4, WebM, or MOV dashcam video.");
+    const msg = "Unsupported file type. Select an MP4, WebM, or MOV dashcam video.";
+    setFieldError("uploadErrorMsg", msg);
+    showToast(msg, "danger");
     e.target.value = "";
     return;
   }
   if (Number.isFinite(file.size) && file.size > MAX_VIDEO_UPLOAD_BYTES) {
-    if (typeof alert === "function") alert("Video exceeds 250 MB mobile memory limit. Please trim or use a shorter clip.");
+    const msg = "Video exceeds 250 MB mobile memory limit. Please trim or use a shorter clip.";
+    setFieldError("uploadErrorMsg", msg);
+    showToast(msg, "danger");
     e.target.value = "";
     return;
   }
+  setFieldError("uploadErrorMsg", "");
   stopMedia();
   const reqId = cameraStartSeq;
   const nextUrl = URL.createObjectURL(file);
@@ -1009,9 +1120,11 @@ document.getElementById("btnLogSanjaya").addEventListener("click", async () => {
       !Number.isFinite(latestMetrics.physics.dVis) ||
       !Number.isFinite(latestMetrics.physics.ohi)
     ) {
+      setFieldError("logErrorMsg", "Cannot log while telemetry is stale or UNASSESSABLE. Wait for an assessable frame.");
       setLogBtnStatus("Cannot log: stale or UNASSESSABLE");
       return;
     }
+    setFieldError("logErrorMsg", "");
 
     const sc = scenarioSelect.options[scenarioSelect.selectedIndex].text;
     const hasGpsConsent = Boolean(gpsConsentCheckbox?.checked);
@@ -1078,9 +1191,12 @@ document.getElementById("btnLogSanjaya").addEventListener("click", async () => {
       // Permanent validation/revocation/framing errors drop the retained payload; transient errors keep it for retry
       if (res.status === 400 || res.status === 409 || res.status === 413 || res.status === 501) {
         pendingLogPayload = null;
+        const msg = res.status === 409 ? "GPS consent was revoked for this key." : `Observation rejected by server (HTTP ${res.status}).`;
+        setFieldError("logErrorMsg", msg);
         setLogBtnStatus(res.status === 409 ? "GPS consent revoked - cancelled" : `Log rejected (${res.status})`);
       } else {
         enqueueFailedLog(payload);
+        setFieldError("logErrorMsg", `Server returned HTTP ${res.status}. Saved to retry queue.`);
         setLogBtnStatus(`Log failed (${res.status}) - queued for retry`);
       }
       return;
@@ -1096,14 +1212,43 @@ document.getElementById("btnLogSanjaya").addEventListener("click", async () => {
       setLogBtnStatus("Log failed - retry");
       return;
     }
+    setFieldError("logErrorMsg", "");
     pendingLogPayload = null;
     const dlqIdx = failedLogQueue.findIndex((p) => p.idempotency_key === payload.idempotency_key);
     if (dlqIdx !== -1) failedLogQueue.splice(dlqIdx, 1);
     if (out.status === "duplicate") {
       setLogBtnStatus(`Already logged #${out.total_live_logs}`);
+      showToast(`Observation already recorded (#${out.total_live_logs})`, "info");
     } else {
       const coordTag = out.event?.coordinate_source === "device_gps_unverified" ? "GPS unverified" : "demo coords";
       setLogBtnStatus(`Logged #${out.total_live_logs} (${coordTag})`);
+      const undoKey = payload.idempotency_key;
+      showToast(`Logged #${out.total_live_logs} (${coordTag}) to Sanjaya`, "safe", {
+        durationMs: 7000,
+        actionLabel: "Undo",
+        onAction: async () => {
+          try {
+            const r = await fetchWithTimeout(
+              "/api/sanjaya/revoke",
+              {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ idempotency_key: undoKey }),
+              },
+              6000,
+            );
+            if (r.ok) {
+              showToast("Observation undone and removed from Sanjaya", "warn");
+              const mapPanel = document.getElementById("tab-map");
+              if (mapPanel && mapPanel.classList.contains("active")) initOrRefreshMap();
+            } else {
+              showToast(`Could not undo (HTTP ${r.status})`, "danger");
+            }
+          } catch {
+            showToast("Offline: could not reach server to undo", "danger");
+          }
+        },
+      });
     }
   } catch (err) {
     if (err && err.name === "AbortError") {

@@ -135,6 +135,12 @@ class RequestMetricsTracker:
         self._all_latencies: deque[float] = deque(maxlen=self._samples_per_route * 2)
         self._total_requests = 0
         self._total_errors = 0
+        self._client_errors = 0
+
+    def record_client_error(self) -> int:
+        with self._lock:
+            self._client_errors += 1
+            return self._client_errors
 
     @staticmethod
     def _normalize_route(path: str) -> str:
@@ -190,6 +196,7 @@ class RequestMetricsTracker:
             return {
                 "total_requests": self._total_requests,
                 "total_errors": self._total_errors,
+                "client_errors": self._client_errors,
                 "p50_ms": self._percentile(all_vals, 50.0),
                 "p95_ms": self._percentile(all_vals, 95.0),
                 "routes": routes_out,
@@ -197,6 +204,24 @@ class RequestMetricsTracker:
 
 
 SERVER_METRICS = RequestMetricsTracker()
+
+
+def _env_flag(name: str, default: bool = True) -> bool:
+    raw = os.environ.get(name)
+    if raw is None or not raw.strip():
+        return default
+    return raw.strip().lower() not in ("0", "false", "no", "off")
+
+
+def get_feature_flags() -> dict[str, bool]:
+    """Environment-overridable runtime feature flags for fleet pilots and read-only kiosks."""
+    return {
+        "sanjaya_logging": _env_flag("NIVIS_FF_SANJAYA_LOGGING", True),
+        "brotli_or_gzip": _env_flag("NIVIS_FF_COMPRESSION", True),
+        "tier2_nir_preview": _env_flag("NIVIS_FF_TIER2_PREVIEW", True),
+        "offline_svg_fallback": True,
+        "daylight_theme_toggle": True,
+    }
 
 
 class SlidingWindowRateLimiter:
@@ -243,6 +268,7 @@ class SlidingWindowRateLimiter:
 
 
 LOG_RATE_LIMITER = SlidingWindowRateLimiter()
+TELEMETRY_RATE_LIMITER = SlidingWindowRateLimiter(max_requests=20, window_s=60.0)
 
 
 def _discover_local_hosts() -> set[str]:
@@ -753,6 +779,8 @@ class NivisHandler(SimpleHTTPRequestHandler):
                     pass
 
     def _maybe_compress(self, raw: bytes, content_type: str) -> tuple[bytes, str | None]:
+        if not get_feature_flags()["brotli_or_gzip"]:
+            return raw, None
         if len(raw) < MIN_COMPRESS_BYTES:
             return raw, None
         ctype_base = content_type.split(";", 1)[0].strip().lower()
@@ -909,11 +937,12 @@ class NivisHandler(SimpleHTTPRequestHandler):
         parsed = urlparse(self.path)
         path = parsed.path
 
-        if path == "/api/health":
+        if path in ("/api/health", "/healthz"):
             with STATE_LOCK:
                 live_count = len(LIVE_LOGGED_EVENTS)
             max_w = getattr(self.server, "_max_workers", MAX_CONCURRENT_WORKERS)
-            comp = ["br", "gzip"] if _BROTLI is not None else ["gzip"]
+            flags = get_feature_flags()
+            comp = (["br", "gzip"] if _BROTLI is not None else ["gzip"]) if flags["brotli_or_gzip"] else []
             return self._send_json(
                 {
                     "status": "ok",
@@ -922,6 +951,7 @@ class NivisHandler(SimpleHTTPRequestHandler):
                     "max_workers": max_w,
                     "live_logged_events": live_count,
                     "compression_supported": comp,
+                    "features": flags,
                     "metrics": SERVER_METRICS.snapshot(),
                 },
                 cache_control="no-store",
@@ -1215,6 +1245,11 @@ class NivisHandler(SimpleHTTPRequestHandler):
             return self._send_json({"status": "revoked", "purged": purged, "total_live_logs": total_logs})
 
         if parsed.path == "/api/sanjaya/log":
+            if not get_feature_flags()["sanjaya_logging"]:
+                return self._send_json(
+                    {"error": "Sanjaya logging is disabled by feature flag (NIVIS_FF_SANJAYA_LOGGING=0)"},
+                    status=503,
+                )
             limiter = getattr(self.server, "log_rate_limiter", LOG_RATE_LIMITER)
             allowed, retry_after_s = limiter.allow(self._client_rate_limit_key())
             if not allowed:
@@ -1433,6 +1468,33 @@ class NivisHandler(SimpleHTTPRequestHandler):
             if dup_resp is not None:
                 return self._send_json(dup_resp)
             return self._send_json({"status": resp_status, "duplicate": False, "event": event_copy, "total_live_logs": total_logs})
+
+        if parsed.path == "/api/telemetry/error":
+            allowed, retry_after_s = TELEMETRY_RATE_LIMITER.allow(self._client_rate_limit_key())
+            if not allowed:
+                return self._send_json(
+                    {"error": "Rate limit exceeded for /api/telemetry/error"},
+                    status=429,
+                    extra_headers={"Retry-After": str(max(1, math.ceil(retry_after_s)))},
+                )
+            kind = _clean_text(data.get("kind"), "client_error")[:48]
+            msg = _clean_text(data.get("message"), "unspecified")[:160]
+            total_client_errs = SERVER_METRICS.record_client_error()
+            if os.environ.get("NIVIS_QUIET_LOGS", "").strip() != "1":
+                err_rec = {
+                    "ts": datetime.now(timezone.utc).isoformat(),
+                    "level": "error",
+                    "request_id": self._request_id or "-",
+                    "event": "client_error",
+                    "kind": kind,
+                    "message": msg,
+                    "total_client_errors": total_client_errs,
+                }
+                try:
+                    sys.stderr.write(json.dumps(err_rec, separators=(",", ":")) + "\n")
+                except OSError:
+                    pass
+            return self._send_json({"status": "recorded", "client_errors": total_client_errs}, status=202)
 
         self.send_error(404, "Endpoint not found")
 
