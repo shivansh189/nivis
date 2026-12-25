@@ -108,6 +108,29 @@ let activeLogAbortController = null;
 let activeLogPayload = null;
 let logLabelTimer = null;
 let logKeySeq = 0;
+let enhancedImageData = null;
+let isProcessingFrame = false;
+let loopTimerId = null;
+let loopRafId = null;
+let lastTickMs = null;
+let currentTargetFps = 15;
+let lastProcessedVideoTime = -1;
+let lastProcessedVideoKey = "";
+let videoFrameSeq = 0;
+let lastProcessedVideoSeq = -1;
+let videoFrameCbHandle = null;
+let videoFrameToken = 0;
+let lastVideoArrivalMs = null;
+let lastVisionOut = null;
+let forceReprocessFrame = false;
+let forcePhysicsRefresh = false;
+const STALE_VIDEO_MS = 2000;
+const TEMPORAL_RESET_GAP_S = 0.35;
+const MIN_TICK_DT_S = 0.016;
+const MAX_TICK_DT_S = 0.5;
+let nightHudOpen = false;
+let wakeLockSentinel = null;
+let wakeLockReqSeq = 0;
 let gpsState = {
   lat: DEMO_FALLBACK_LAT,
   lon: DEMO_FALLBACK_LON,
@@ -245,16 +268,34 @@ document.querySelectorAll("nav.tabs button").forEach((btn) => {
       initOrRefreshMap();
     } else if (btn.dataset.tab === "tab-bench") {
       loadBenchmarks();
+    } else if (btn.dataset.tab === "tab-live") {
+      lastTickMs = null;
+      forcePhysicsRefresh = true;
+      scheduleNextTick(0);
     }
   });
 });
 
 speedSlider.addEventListener("input", () => {
   speedLabel.textContent = `${speedSlider.value} km/h`;
+  forcePhysicsRefresh = true;
+  if (inputMode === "video" && !document.hidden) scheduleNextTick(0);
 });
 
 horizonSlider.addEventListener("input", () => {
   horizonLabel.textContent = `${horizonSlider.value}%`;
+  forceReprocessFrame = true;
+  if (!document.hidden) scheduleNextTick(0);
+});
+
+vehicleSelect.addEventListener("change", () => {
+  forcePhysicsRefresh = true;
+  if (inputMode === "video" && !document.hidden) scheduleNextTick(0);
+});
+
+postedSelect.addEventListener("change", () => {
+  forcePhysicsRefresh = true;
+  if (inputMode === "video" && !document.hidden) scheduleNextTick(0);
 });
 
 scenarioSelect.addEventListener("change", () => {
@@ -264,16 +305,23 @@ scenarioSelect.addEventListener("change", () => {
     speedLabel.textContent = `${m.defaultSpeed} km/h`;
   }
   simDistanceM = 80.0;
+  lastTickMs = null;
+  lastVisionOut = null;
+  forceReprocessFrame = true;
   processor.reset();
   hysteresis.reset();
+  if (!document.hidden) scheduleNextTick(0);
 });
 
 tierSelect.addEventListener("change", () => {
   processor.reset();
+  lastTickMs = null;
+  forceReprocessFrame = true;
   const isNir = tierSelect.value === "tier2_nir_850nm";
   document.getElementById("viramTitle").textContent = isNir
     ? "RIGHT: VIRAM Tier-2 (480x270 850 nm NIR Optical Roadmap)"
     : "RIGHT: VIRAM Tier-1 (480x270 1D Parity + Veil Subtraction)";
+  if (!document.hidden) scheduleNextTick(0);
 });
 
 // Offline Audio toggle
@@ -292,14 +340,100 @@ btnAudio.addEventListener("click", async () => {
 const btnOcclude = document.getElementById("btnOcclude");
 btnOcclude.addEventListener("click", () => {
   simulateOccluded = !simulateOccluded;
+  forceReprocessFrame = true;
+  lastTickMs = null;
   btnOcclude.classList.toggle("active-toggle", simulateOccluded);
   btnOcclude.textContent = simulateOccluded ? "Occluded Lens: ON" : "Test Occluded Lens";
+  if (!document.hidden) scheduleNextTick(0);
 });
 
-// Night Cockpit HUD
+// Night Cockpit HUD + Fullscreen-gated Screen Wake Lock
 const cockpit = document.getElementById("nightCockpit");
-document.getElementById("btnCockpit").addEventListener("click", () => cockpit.classList.add("open"));
-document.getElementById("btnCloseCockpit").addEventListener("click", () => cockpit.classList.remove("open"));
+
+function isCockpitFullscreen() {
+  return Boolean(document.fullscreenElement && document.fullscreenElement === cockpit);
+}
+
+async function releaseWakeLock() {
+  wakeLockReqSeq++;
+  const sentinel = wakeLockSentinel;
+  wakeLockSentinel = null;
+  if (sentinel && typeof sentinel.release === "function") {
+    try {
+      await sentinel.release();
+    } catch {
+      // Ignore already-released or browser-rejected release errors
+    }
+  }
+}
+
+async function requestWakeLockIfEligible() {
+  if (!nightHudOpen || document.hidden || !isCockpitFullscreen()) return;
+  if (wakeLockSentinel) return;
+  if (typeof navigator === "undefined" || !navigator.wakeLock || typeof navigator.wakeLock.request !== "function") {
+    return;
+  }
+  const reqToken = ++wakeLockReqSeq;
+  try {
+    const sentinel = await navigator.wakeLock.request("screen");
+    if (reqToken !== wakeLockReqSeq || !nightHudOpen || document.hidden || !isCockpitFullscreen()) {
+      if (sentinel && typeof sentinel.release === "function") {
+        sentinel.release().catch(() => {});
+      }
+      return;
+    }
+    wakeLockSentinel = sentinel;
+    if (typeof sentinel.addEventListener === "function") {
+      sentinel.addEventListener("release", () => {
+        if (wakeLockSentinel === sentinel) wakeLockSentinel = null;
+      });
+    }
+  } catch {
+    // Gracefully continue HUD without Wake Lock
+  }
+}
+
+async function openNightHud() {
+  nightHudOpen = true;
+  cockpit.classList.add("open");
+  if (typeof cockpit.requestFullscreen === "function" && !isCockpitFullscreen()) {
+    try {
+      await cockpit.requestFullscreen();
+    } catch {
+      // Fullscreen denied or unsupported — HUD still opens without Wake Lock
+    }
+  }
+  if (nightHudOpen && isCockpitFullscreen() && !document.hidden) {
+    await requestWakeLockIfEligible();
+  }
+}
+
+async function closeNightHud() {
+  nightHudOpen = false;
+  cockpit.classList.remove("open");
+  await releaseWakeLock();
+  if (isCockpitFullscreen() && typeof document.exitFullscreen === "function") {
+    try {
+      await document.exitFullscreen();
+    } catch {
+      // Ignore exit errors
+    }
+  }
+}
+
+document.getElementById("btnCockpit").addEventListener("click", () => {
+  openNightHud();
+});
+document.getElementById("btnCloseCockpit").addEventListener("click", () => {
+  closeNightHud();
+});
+document.addEventListener("fullscreenchange", () => {
+  if (isCockpitFullscreen() && nightHudOpen && !document.hidden) {
+    requestWakeLockIfEligible();
+  } else {
+    releaseWakeLock();
+  }
+});
 
 // Offline Map toggle button
 document.getElementById("btnToggleOfflineMap").addEventListener("click", () => {
@@ -312,11 +446,15 @@ document.getElementById("btnSim").addEventListener("click", () => {
   stopMedia();
   inputMode = "sim";
   simDistanceM = 80.0;
+  lastTickMs = null;
+  lastVisionOut = null;
+  forceReprocessFrame = true;
   processor.reset();
   hysteresis.reset();
   document.getElementById("btnSim").classList.add("active-toggle");
   document.getElementById("btnCamera").classList.remove("active-toggle");
   updateSourceAndLogMeta();
+  scheduleNextTick(0);
 });
 
 // Live Phone Rear Camera / USB-C UVC Camera
@@ -340,11 +478,20 @@ async function startCamera(deviceId = null) {
     await hiddenVideo.play();
     if (reqId !== cameraStartSeq) return;
     inputMode = "camera";
+    lastProcessedVideoTime = -1;
+    lastProcessedVideoKey = "";
+    lastProcessedVideoSeq = -1;
+    lastVideoArrivalMs = null;
+    lastVisionOut = null;
+    lastTickMs = null;
+    forceReprocessFrame = true;
+    startVideoFrameTracking();
     processor.reset();
     hysteresis.reset();
     document.getElementById("btnCamera").classList.add("active-toggle");
     document.getElementById("btnSim").classList.remove("active-toggle");
     updateSourceAndLogMeta();
+    scheduleNextTick(0);
 
     const devices = await navigator.mediaDevices.enumerateDevices();
     if (reqId !== cameraStartSeq) return;
@@ -416,16 +563,75 @@ document.getElementById("videoUpload").addEventListener("change", async (e) => {
     return;
   }
   inputMode = "video";
+  lastProcessedVideoTime = -1;
+  lastProcessedVideoKey = nextUrl;
+  lastProcessedVideoSeq = -1;
+  lastVideoArrivalMs = null;
+  lastVisionOut = null;
+  lastTickMs = null;
+  forceReprocessFrame = true;
+  startVideoFrameTracking();
   processor.reset();
   hysteresis.reset();
   document.getElementById("btnSim").classList.remove("active-toggle");
   document.getElementById("btnCamera").classList.remove("active-toggle");
   updateSourceAndLogMeta();
+  scheduleNextTick(0);
 });
+
+function stopVideoFrameTracking() {
+  videoFrameToken++;
+  if (videoFrameCbHandle !== null && typeof hiddenVideo.cancelVideoFrameCallback === "function") {
+    hiddenVideo.cancelVideoFrameCallback(videoFrameCbHandle);
+  }
+  videoFrameCbHandle = null;
+}
+
+function startVideoFrameTracking() {
+  stopVideoFrameTracking();
+  if (document.hidden || (inputMode !== "camera" && inputMode !== "video")) return;
+  const myToken = videoFrameToken;
+  videoFrameSeq = 0;
+  lastProcessedVideoSeq = -1;
+  if (typeof hiddenVideo.requestVideoFrameCallback === "function") {
+    const onVideoFrame = () => {
+      videoFrameCbHandle = null;
+      if (myToken !== videoFrameToken || document.hidden || (inputMode !== "camera" && inputMode !== "video")) {
+        return;
+      }
+      videoFrameSeq++;
+      lastVideoArrivalMs = performance.now();
+      // Scheduler remains authority: never trigger faster than currentTargetFps (bounded 2..15 FPS)
+      const targetIntervalMs = Math.floor(1000 / Math.max(2, Math.min(15, currentTargetFps)));
+      const elapsedSinceLast = lastTickMs === null ? targetIntervalMs : performance.now() - lastTickMs;
+      if (!isProcessingFrame && elapsedSinceLast >= targetIntervalMs) {
+        scheduleNextTick(0);
+      }
+      if (
+        myToken === videoFrameToken &&
+        !document.hidden &&
+        typeof hiddenVideo.requestVideoFrameCallback === "function" &&
+        (inputMode === "camera" || inputMode === "video")
+      ) {
+        videoFrameCbHandle = hiddenVideo.requestVideoFrameCallback(onVideoFrame);
+      }
+    };
+    videoFrameCbHandle = hiddenVideo.requestVideoFrameCallback(onVideoFrame);
+  }
+}
 
 function stopMedia() {
   cameraStartSeq++;
   geoWatchSeq++;
+  stopVideoFrameTracking();
+  lastProcessedVideoTime = -1;
+  lastProcessedVideoKey = "";
+  lastProcessedVideoSeq = -1;
+  lastVideoArrivalMs = null;
+  lastVisionOut = null;
+  lastTickMs = null;
+  forceReprocessFrame = false;
+  forcePhysicsRefresh = false;
   if (geoWatchId !== null && "geolocation" in navigator) {
     navigator.geolocation.clearWatch(geoWatchId);
     geoWatchId = null;
@@ -454,7 +660,15 @@ function stopMedia() {
   }
 }
 
-window.addEventListener("beforeunload", stopMedia);
+window.addEventListener("beforeunload", () => {
+  cancelScheduledLoop();
+  releaseWakeLock();
+  stopMedia();
+});
+window.addEventListener("pagehide", () => {
+  cancelScheduledLoop();
+  releaseWakeLock();
+});
 
 function setLogBtnStatus(text, resetAfterMs = 2200) {
   const btn = document.getElementById("btnLogSanjaya");
@@ -647,8 +861,10 @@ function drawBox(ctx, box, color, labelText) {
 }
 
 function drawEnhancedToCanvas(ctx, luma, isNir) {
-  const imgData = ctx.createImageData(W, H);
-  const d = imgData.data;
+  if (!enhancedImageData || enhancedImageData.width !== W || enhancedImageData.height !== H) {
+    enhancedImageData = ctx.createImageData(W, H);
+  }
+  const d = enhancedImageData.data;
   for (let i = 0, p = 0; i < luma.length; i++, p += 4) {
     const v = Math.min(255, Math.round(luma[i] * 1.45));
     if (isNir) {
@@ -662,158 +878,69 @@ function drawEnhancedToCanvas(ctx, luma, isNir) {
     }
     d[p + 3] = 255;
   }
-  ctx.putImageData(imgData, 0, 0);
+  ctx.putImageData(enhancedImageData, 0, 0);
 }
 
-// Main 15 FPS on-device processing loop
-function tick() {
-  const scId = scenarioSelect.value;
-  const meta = SCENARIO_META[scId] || SCENARIO_META.led_glare_backlit_cattle;
-  const tier = tierSelect.value;
-  const speedKmh = Number(speedSlider.value);
-  const vehicleClass = vehicleSelect.value;
-  const horizonFrac = Number(horizonSlider.value) / 100.0;
-  const postedLimit = postedSelect.value === "auto" ? meta.postedLimit : Number(postedSelect.value);
+// Adaptive processing cadence (bounded 2..15 FPS; never implies higher confidence)
+function computeTargetFps({ speedKmh, occluded, metrics }) {
+  if (occluded || !metrics) return 15;
+  const { out, physics } = metrics;
+  if (
+    physics.riskLevel === "UNASSESSABLE" ||
+    physics.riskLevel === "GLARE_BLACKOUT" ||
+    physics.riskLevel === "BLIND_OVERSPEED" ||
+    physics.visionStatus === "DEGRADED_BLACKOUT" ||
+    out.unassessable ||
+    out.glareIndex > 0.18 ||
+    out.viram?.detected ||
+    (Number.isFinite(physics.ohi) && physics.ohi > 0.95)
+  ) {
+    return 15;
+  }
+  if (!Number.isFinite(speedKmh) || speedKmh <= 5) {
+    return 2;
+  }
+  return 5;
+}
 
-  if (simulateOccluded) {
-    srcCtx.fillStyle = "#040404";
-    srcCtx.fillRect(0, 0, W, H);
-  } else if (inputMode === "sim") {
-    const vMs = speedKmh / 3.6;
-    simDistanceM -= vMs / 15.0;
-    if (simDistanceM < 15.0) {
-      simDistanceM = 80.0;
-      processor.reset();
+function cancelScheduledLoop() {
+  if (loopTimerId !== null) {
+    clearTimeout(loopTimerId);
+    loopTimerId = null;
+  }
+  if (loopRafId !== null) {
+    if (typeof cancelAnimationFrame === "function") {
+      cancelAnimationFrame(loopRafId);
     }
-    drawSimulatedRuralFrame(srcCtx, W, H, {
-      scenario: scId,
-      distanceM: simDistanceM,
-      frameIdx,
-      sensorTier: tier,
-      horizonFrac,
-    });
-  } else if (hiddenVideo.readyState >= 2) {
-    srcCtx.drawImage(hiddenVideo, 0, 0, W, H);
+    loopRafId = null;
   }
-  frameIdx++;
+}
 
-  const rawFrame = srcCtx.getImageData(0, 0, W, H);
-  const out = processor.processFrame(rawFrame.data, {
-    sensorTier: tier,
-    weather: inputMode === "sim" ? meta.weather : "dry",
-    fps: 15,
-    horizonFrac,
-  });
-
-  // Live GPS staleness & accuracy validation when in live camera mode with GPS enabled
-  const useLiveGpsCheck = inputMode === "camera" && gpsState.lastFixMs !== null;
-  const gpsAgeS = useLiveGpsCheck ? (Date.now() - gpsState.lastFixMs) / 1000.0 : null;
-
-  const physics = evaluateSpeedPhysics({
-    speedKmh: useLiveGpsCheck && gpsState.speedKmh !== null ? gpsState.speedKmh : speedKmh,
-    glareIndex: out.glareIndex,
-    roadContrast: out.roadContrast,
-    vehicleClass,
-    weather: inputMode === "sim" ? meta.weather : "dry",
-    sensorTier: tier,
-    lightingRegime: inputMode === "sim" ? meta.regime : (out.viram.modeUsed === "DAYTIME_CORRIDOR" ? "daytime" : (out.glareIndex > 0.12 ? "night_glare" : "night_dark")),
-    oncomingLamp: inputMode === "sim" ? meta.lamp : "white_led",
-    postedSpeedLimitKmh: postedLimit,
-    cameraUnassessableReason: out.unassessableReason,
-    liveGpsMode: useLiveGpsCheck,
-    gpsAgeS,
-    gpsAccuracyM: gpsState.accuracyM,
-  });
-
-  const hystState = hysteresis.update({
-    ohi: physics.ohi,
-    riskLevel: physics.riskLevel,
-    dtS: 1.0 / 15.0,
-    nowMs: Date.now(),
-    urgentHazard: Boolean(out.viram.detected && out.viram.distanceM <= 42),
-  });
-  if (hystState.triggerCue) playOfflineCue(hystState.triggerCue);
-
-  latestMetrics = { out, physics };
-
-  // Render Left (Baseline)
-  baseCtx.putImageData(rawFrame, 0, 0);
-  if (out.unassessable) {
-    document.getElementById("baseStatus").textContent = "UNASSESSABLE";
-    document.getElementById("baseStatus").className = "pill danger";
-  } else if (out.baseline.detected) {
-    drawBox(baseCtx, out.baseline.bbox, "#f59e0b", `RAW ~${out.baseline.distanceM}m`);
-    document.getElementById("baseStatus").textContent = `Detected ~${out.baseline.distanceM}m`;
-    document.getElementById("baseStatus").className = "pill warn";
+function scheduleNextTick(delayMs = Math.round(1000 / currentTargetFps)) {
+  cancelScheduledLoop();
+  if (document.hidden) return;
+  const boundedDelay = Math.max(0, Math.min(1000, delayMs));
+  const fire = () => {
+    loopTimerId = null;
+    if (document.hidden) return;
+    if (typeof requestAnimationFrame === "function") {
+      loopRafId = requestAnimationFrame(() => {
+        loopRafId = null;
+        if (!document.hidden) tick();
+      });
+    } else {
+      tick();
+    }
+  };
+  if (boundedDelay <= 16) {
+    fire();
   } else {
-    document.getElementById("baseStatus").textContent = out.glareIndex > 0.3 ? "BLIND IN GLARE" : "No Detection";
-    document.getElementById("baseStatus").className = "pill danger";
+    loopTimerId = setTimeout(fire, boundedDelay);
   }
+}
 
-  // Render Right (VIRAM enhanced + configurable horizon ego-lane trapezoid)
-  drawEnhancedToCanvas(viramCtx, out.enhancedLuma, tier === "tier2_nir_850nm");
-  const hyPx = Math.round(H * horizonFrac);
-  viramCtx.strokeStyle = "rgba(56,189,248,0.55)";
-  viramCtx.lineWidth = 1.5;
-  viramCtx.beginPath();
-  viramCtx.moveTo(W * 0.46, hyPx);
-  viramCtx.lineTo(W * 0.59, hyPx);
-  viramCtx.lineTo(W * 0.89, H * 0.94);
-  viramCtx.lineTo(W * 0.34, H * 0.94);
-  viramCtx.closePath();
-  viramCtx.stroke();
-
-  // Horizontal horizon alignment line
-  viramCtx.strokeStyle = "rgba(245,158,11,0.35)";
-  viramCtx.setLineDash([5, 5]);
-  viramCtx.beginPath();
-  viramCtx.moveTo(0, hyPx);
-  viramCtx.lineTo(W, hyPx);
-  viramCtx.stroke();
-  viramCtx.setLineDash([]);
-
-  if (out.wiperRejected) {
-    viramCtx.fillStyle = "rgba(245,158,11,0.9)";
-    viramCtx.font = "bold 13px monospace";
-    viramCtx.fillText("WIPER SWEEP MASKED", 145, 26);
-  }
-  if (out.unassessable) {
-    viramCtx.fillStyle = "rgba(239,68,68,0.92)";
-    viramCtx.font = "bold 14px monospace";
-    viramCtx.fillText("FAIL-SAFE: UNASSESSABLE", 130, H / 2);
-  }
-  if (inputMode === "sim" && !simulateOccluded) {
-    viramCtx.fillStyle = "rgba(15,23,42,0.78)";
-    viramCtx.fillRect(8, 8, 138, 20);
-    viramCtx.fillStyle = "#e2e8f0";
-    viramCtx.font = "bold 11px monospace";
-    viramCtx.fillText(`TRUE DIST: ${simDistanceM.toFixed(0)} m`, 14, 22);
-  }
-
-  if (out.viram.detected) {
-    const ttcTxt = out.viram.ttcSec ? ` TTC ${out.viram.ttcSec}s` : "";
-    drawBox(viramCtx, out.viram.bbox, "#84B89B", `HAZARD ~${out.viram.distanceM}m${ttcTxt}`);
-    document.getElementById("viramStatus").textContent = `LOCKED ~${out.viram.distanceM}m`;
-    document.getElementById("viramStatus").className = "pill safe";
-    document.getElementById("kpiObs").textContent = `HAZARD ~${out.viram.distanceM}m`;
-    document.getElementById("kpiObs").style.color = "#E05246";
-    document.getElementById("kpiTtc").textContent = out.viram.ttcSec ? `Looming TTC: ${out.viram.ttcSec}s` : `Mode: ${out.viram.modeUsed}`;
-  } else {
-    document.getElementById("viramStatus").textContent = out.unassessable
-      ? "UNASSESSABLE"
-      : out.wiperRejected
-        ? "Wiper Masked"
-        : physics.visionStatus === "DEGRADED_BLACKOUT"
-          ? "GLARE BLACKOUT -> V_SAFE"
-          : "Scanning Corridor";
-    document.getElementById("viramStatus").className =
-      out.unassessable || physics.visionStatus === "DEGRADED_BLACKOUT" ? "pill danger" : "pill safe";
-    document.getElementById("kpiObs").textContent = out.unassessable ? "UNASSESSABLE" : (physics.visionStatus === "DEGRADED_BLACKOUT" ? "DEGRADED" : "Clear");
-    document.getElementById("kpiObs").style.color = out.unassessable ? "#E05246" : (physics.visionStatus === "DEGRADED_BLACKOUT" ? "#D2C77A" : "#84B89B");
-    document.getElementById("kpiTtc").textContent = `Mode: ${out.viram.modeUsed}`;
-  }
-
-  // Update KPI Cards, Assessability Pill, Scale Ruler & Banner
+// Adaptive on-device processing loop (non-overlapping, hidden-tab aware, stale-frame safe)
+function renderSafetyReadouts({ out, physics, hystState, activeSpeedKmh, postedLimit }) {
   const banner = document.getElementById("advisoryBanner");
   const bannerClass = physics.riskLevel === "UNASSESSABLE" ? "GLARE_BLACKOUT" : physics.riskLevel;
   banner.className = `advisory-banner ${bannerClass}`;
@@ -839,7 +966,7 @@ function tick() {
     document.getElementById("kpiDvis").textContent = "N/A";
     document.getElementById("kpiDvis").style.color = "#F5D5D0";
     document.getElementById("kpiDstop").textContent = "N/A";
-    document.getElementById("kpiGapSub").textContent = out.unassessableReason || "Fail-safe active";
+    document.getElementById("kpiGapSub").textContent = physics.unassessableReason || out.unassessableReason || "Fail-safe active";
     if (rulerVisBar && rulerGapBar && rulerStopTick && rulerStatusText && rulerScaleMax) {
       rulerVisBar.style.width = "0%";
       rulerGapBar.style.left = "0%";
@@ -856,8 +983,8 @@ function tick() {
     document.getElementById("kpiVsafe").textContent = `${physics.hudAdvisoryKmh} km/h`;
     document.getElementById("kpiVsafe").style.color = physics.ohi > 1.15 ? "#F5D5D0" : physics.ohi > 0.95 ? "#E8DF9B" : "#E7E3D7";
     document.getElementById("kpiClampSub").textContent = physics.clampedByPosted
-      ? `Driven ${speedKmh} · Clamped to V_posted ${postedLimit} (V_vis ${physics.vVisKmh})`
-      : `Driven ${speedKmh} · Posted ${postedLimit} · Exact ${physics.vSafeKmh}`;
+      ? `Driven ${activeSpeedKmh} · Clamped to V_posted ${postedLimit} (V_vis ${physics.vVisKmh})`
+      : `Driven ${activeSpeedKmh} · Posted ${postedLimit} · Exact ${physics.vSafeKmh}`;
     document.getElementById("kpiDvis").textContent = `${physics.dVis} m`;
     document.getElementById("kpiDvis").style.color = "#E7E3D7";
     document.getElementById("kpiGlareSub").textContent = `Smoothed Glare: ${(out.glareIndex * 100).toFixed(0)}% (raw ${(out.rawGlareIndex * 100).toFixed(0)}%)`;
@@ -885,13 +1012,13 @@ function tick() {
   }
 
   document.getElementById("kpiMs").textContent = `${out.processingMs} ms`;
-  document.getElementById("perfPill").textContent = `Live 480x270: ${out.processingMs} ms/frame`;
+  document.getElementById("perfPill").textContent = `Live 480x270: ${out.processingMs} ms | ${currentTargetFps} FPS`;
 
   // Night Cockpit HUD
-  document.getElementById("hudSpeed").textContent = `${speedKmh}`;
+  document.getElementById("hudSpeed").textContent = `${activeSpeedKmh}`;
   document.getElementById("hudSafe").textContent =
     physics.hudAdvisoryKmh !== null ? `SAFE ADVISORY: ${physics.hudAdvisoryKmh} KM/H` : "SENSOR UNASSESSABLE";
-  document.getElementById("hudAlert").textContent = out.viram.detected
+  document.getElementById("hudAlert").textContent = out.viram.detected && physics.riskLevel !== "UNASSESSABLE"
     ? `UNLIT HAZARD ~${out.viram.distanceM} m AHEAD: BRAKE`
     : physics.advisory;
   document.getElementById("hudDvis").textContent = physics.dVis !== null ? `${physics.dVis} m` : "N/A";
@@ -899,7 +1026,267 @@ function tick() {
   document.getElementById("hudOhi").textContent = physics.ohi !== null ? `${physics.ohi.toFixed(2)}x` : "N/A";
 }
 
-setInterval(tick, 67);
+function tick() {
+  if (document.hidden || isProcessingFrame) return;
+
+  // Pause frame processing while non-Live tabs are active (unless Night HUD is open)
+  const livePanel = document.getElementById("tab-live");
+  if (livePanel && !livePanel.classList.contains("active") && !nightHudOpen) {
+    lastTickMs = null;
+    scheduleNextTick(500);
+    return;
+  }
+
+  isProcessingFrame = true;
+  try {
+    const nowMs = performance.now();
+    const rawDtS = lastTickMs !== null ? (nowMs - lastTickMs) / 1000.0 : 1.0 / Math.max(2, currentTargetFps);
+    const dtS = Math.max(MIN_TICK_DT_S, Math.min(MAX_TICK_DT_S, rawDtS));
+    const effectiveFps = 1.0 / dtS;
+
+    // Avoid combining widely separated frames into the 3-frame temporal stack
+    const expectedIntervalS = 1.0 / Math.max(2, currentTargetFps);
+    const temporalResetGapS = Math.max(TEMPORAL_RESET_GAP_S, expectedIntervalS * 1.5);
+    if (lastTickMs !== null && rawDtS > temporalResetGapS) {
+      processor.resetTemporalStack();
+    }
+
+    const scId = scenarioSelect.value;
+    const meta = SCENARIO_META[scId] || SCENARIO_META.led_glare_backlit_cattle;
+    const tier = tierSelect.value;
+    const speedKmh = Number(speedSlider.value);
+    const vehicleClass = vehicleSelect.value;
+    const horizonFrac = Number(horizonSlider.value) / 100.0;
+    const postedLimit = postedSelect.value === "auto" ? meta.postedLimit : Number(postedSelect.value);
+    const useLiveGpsCheck = inputMode === "camera" && gpsState.lastFixMs !== null;
+    const gpsAgeS = useLiveGpsCheck ? (Date.now() - gpsState.lastFixMs) / 1000.0 : null;
+    const activeSpeedKmh = useLiveGpsCheck && gpsState.speedKmh !== null ? gpsState.speedKmh : speedKmh;
+
+    const hasVideoCallback = typeof hiddenVideo.requestVideoFrameCallback === "function";
+    let shouldRunVision = false;
+    let videoUnassessableReason = null;
+
+    if (simulateOccluded) {
+      srcCtx.fillStyle = "#040404";
+      srcCtx.fillRect(0, 0, W, H);
+      lastProcessedVideoSeq = -1;
+      lastProcessedVideoTime = -1;
+      shouldRunVision = true;
+    } else if (inputMode === "sim") {
+      const vMs = speedKmh / 3.6;
+      simDistanceM -= vMs * dtS;
+      if (simDistanceM < 15.0) {
+        simDistanceM = 80.0;
+        processor.reset();
+      }
+      drawSimulatedRuralFrame(srcCtx, W, H, {
+        scenario: scId,
+        distanceM: simDistanceM,
+        frameIdx,
+        sensorTier: tier,
+        horizonFrac,
+      });
+      shouldRunVision = true;
+    } else {
+      const ready = hiddenVideo.readyState >= 2;
+      const curTime = hiddenVideo.currentTime;
+      const curKey = inputMode === "video" ? activeVideoObjectUrl || hiddenVideo.src || "" : "camera";
+      const hasNewSeq = hasVideoCallback && videoFrameCbHandle !== null && videoFrameSeq !== lastProcessedVideoSeq;
+      const hasNewTime = curKey !== lastProcessedVideoKey || curTime !== lastProcessedVideoTime;
+      const hasNewFrame = ready && (hasVideoCallback && videoFrameCbHandle !== null ? hasNewSeq : hasNewTime);
+
+      if (hasNewFrame || (ready && forceReprocessFrame)) {
+        srcCtx.drawImage(hiddenVideo, 0, 0, W, H);
+        lastProcessedVideoKey = curKey;
+        lastProcessedVideoTime = curTime;
+        lastProcessedVideoSeq = videoFrameSeq;
+        if (hasNewFrame) lastVideoArrivalMs = nowMs;
+        shouldRunVision = true;
+      } else if (inputMode === "camera") {
+        // Never silently retain stale SAFE/ASSESSABLE status when live camera stalls
+        const expectedIntervalMs = Math.round(1000 / Math.max(2, currentTargetFps));
+        const staleVideoMs = Math.max(750, Math.min(STALE_VIDEO_MS, expectedIntervalMs * 3));
+        const videoAgeMs = lastVideoArrivalMs !== null ? nowMs - lastVideoArrivalMs : staleVideoMs;
+        if (!ready) {
+          videoUnassessableReason = "Camera video stream unavailable";
+        } else if (videoAgeMs >= staleVideoMs) {
+          videoUnassessableReason = `Camera frame stale (${(videoAgeMs / 1000).toFixed(1)}s >= ${(staleVideoMs / 1000).toFixed(1)}s)`;
+        }
+      }
+    }
+
+    const doPhysicsOnly = !shouldRunVision && (videoUnassessableReason !== null || useLiveGpsCheck || forcePhysicsRefresh);
+    if (!shouldRunVision && !doPhysicsOnly) {
+      return;
+    }
+    forceReprocessFrame = false;
+    forcePhysicsRefresh = false;
+
+    let out;
+    if (shouldRunVision) {
+      lastTickMs = nowMs;
+      frameIdx++;
+      const rawFrame = srcCtx.getImageData(0, 0, W, H);
+      out = processor.processFrame(rawFrame.data, {
+        sensorTier: tier,
+        weather: inputMode === "sim" ? meta.weather : "dry",
+        fps: effectiveFps,
+        horizonFrac,
+        width: W,
+        height: H,
+      });
+      lastVisionOut = out;
+
+      // Render Left (Baseline)
+      baseCtx.putImageData(rawFrame, 0, 0);
+      if (out.unassessable) {
+        document.getElementById("baseStatus").textContent = "UNASSESSABLE";
+        document.getElementById("baseStatus").className = "pill danger";
+      } else if (out.baseline.detected) {
+        drawBox(baseCtx, out.baseline.bbox, "#f59e0b", `RAW ~${out.baseline.distanceM}m`);
+        document.getElementById("baseStatus").textContent = `Detected ~${out.baseline.distanceM}m`;
+        document.getElementById("baseStatus").className = "pill warn";
+      } else {
+        document.getElementById("baseStatus").textContent = out.glareIndex > 0.3 ? "BLIND IN GLARE" : "No Detection";
+        document.getElementById("baseStatus").className = "pill danger";
+      }
+
+      // Render Right (VIRAM enhanced + configurable horizon ego-lane trapezoid)
+      drawEnhancedToCanvas(viramCtx, out.enhancedLuma, tier === "tier2_nir_850nm");
+      const hyPx = Math.round(H * horizonFrac);
+      viramCtx.strokeStyle = "rgba(56,189,248,0.55)";
+      viramCtx.lineWidth = 1.5;
+      viramCtx.beginPath();
+      viramCtx.moveTo(W * 0.46, hyPx);
+      viramCtx.lineTo(W * 0.59, hyPx);
+      viramCtx.lineTo(W * 0.89, H * 0.94);
+      viramCtx.lineTo(W * 0.34, H * 0.94);
+      viramCtx.closePath();
+      viramCtx.stroke();
+
+      // Horizontal horizon alignment line
+      viramCtx.strokeStyle = "rgba(245,158,11,0.35)";
+      viramCtx.setLineDash([5, 5]);
+      viramCtx.beginPath();
+      viramCtx.moveTo(0, hyPx);
+      viramCtx.lineTo(W, hyPx);
+      viramCtx.stroke();
+      viramCtx.setLineDash([]);
+
+      if (out.wiperRejected) {
+        viramCtx.fillStyle = "rgba(245,158,11,0.9)";
+        viramCtx.font = "bold 13px monospace";
+        viramCtx.fillText("WIPER SWEEP MASKED", 145, 26);
+      }
+      if (out.unassessable) {
+        viramCtx.fillStyle = "rgba(239,68,68,0.92)";
+        viramCtx.font = "bold 14px monospace";
+        viramCtx.fillText("FAIL-SAFE: UNASSESSABLE", 130, H / 2);
+      }
+      if (inputMode === "sim" && !simulateOccluded) {
+        viramCtx.fillStyle = "rgba(15,23,42,0.78)";
+        viramCtx.fillRect(8, 8, 138, 20);
+        viramCtx.fillStyle = "#e2e8f0";
+        viramCtx.font = "bold 11px monospace";
+        viramCtx.fillText(`TRUE DIST: ${simDistanceM.toFixed(0)} m`, 14, 22);
+      }
+      if (out.viram.detected) {
+        const ttcTxt = out.viram.ttcSec ? ` TTC ${out.viram.ttcSec}s` : "";
+        drawBox(viramCtx, out.viram.bbox, "#84B89B", `HAZARD ~${out.viram.distanceM}m${ttcTxt}`);
+      }
+    } else {
+      out = lastVisionOut || {
+        glareIndex: 0,
+        rawGlareIndex: 0,
+        roadContrast: 0,
+        unassessable: true,
+        unassessableReason: videoUnassessableReason || "No frame available",
+        processingMs: 0,
+        viram: { detected: false, distanceM: null, ttcSec: null, modeUsed: "UNASSESSABLE" },
+      };
+    }
+
+    const effectiveUnassessable = videoUnassessableReason || out.unassessableReason;
+    const physics = evaluateSpeedPhysics({
+      speedKmh: activeSpeedKmh,
+      glareIndex: out.glareIndex,
+      roadContrast: out.roadContrast,
+      vehicleClass,
+      weather: inputMode === "sim" ? meta.weather : "dry",
+      sensorTier: tier,
+      lightingRegime: inputMode === "sim" ? meta.regime : (out.viram.modeUsed === "DAYTIME_CORRIDOR" ? "daytime" : (out.glareIndex > 0.12 ? "night_glare" : "night_dark")),
+      oncomingLamp: inputMode === "sim" ? meta.lamp : "white_led",
+      postedSpeedLimitKmh: postedLimit,
+      cameraUnassessableReason: effectiveUnassessable,
+      liveGpsMode: useLiveGpsCheck,
+      gpsAgeS,
+      gpsAccuracyM: gpsState.accuracyM,
+    });
+
+    const hystState = hysteresis.update({
+      ohi: physics.ohi,
+      riskLevel: physics.riskLevel,
+      dtS,
+      nowMs: Date.now(),
+      urgentHazard: Boolean(out.viram.detected && out.viram.distanceM <= 42 && physics.riskLevel !== "UNASSESSABLE"),
+    });
+    if (hystState.triggerCue) playOfflineCue(hystState.triggerCue);
+
+    latestMetrics = { out, physics };
+    currentTargetFps = computeTargetFps({ speedKmh: activeSpeedKmh, occluded: simulateOccluded, metrics: latestMetrics });
+
+    if (out.viram.detected && physics.riskLevel !== "UNASSESSABLE") {
+      document.getElementById("viramStatus").textContent = `LOCKED ~${out.viram.distanceM}m`;
+      document.getElementById("viramStatus").className = "pill safe";
+      document.getElementById("kpiObs").textContent = `HAZARD ~${out.viram.distanceM}m`;
+      document.getElementById("kpiObs").style.color = "#E05246";
+      document.getElementById("kpiTtc").textContent = out.viram.ttcSec ? `Looming TTC: ${out.viram.ttcSec}s` : `Mode: ${out.viram.modeUsed}`;
+    } else {
+      const isUnass = physics.riskLevel === "UNASSESSABLE" || out.unassessable;
+      document.getElementById("viramStatus").textContent = isUnass
+        ? "UNASSESSABLE"
+        : out.wiperRejected
+          ? "Wiper Masked"
+          : physics.visionStatus === "DEGRADED_BLACKOUT"
+            ? "GLARE BLACKOUT -> V_SAFE"
+            : "Scanning Corridor";
+      document.getElementById("viramStatus").className =
+        isUnass || physics.visionStatus === "DEGRADED_BLACKOUT" ? "pill danger" : "pill safe";
+      document.getElementById("kpiObs").textContent = isUnass ? "UNASSESSABLE" : (physics.visionStatus === "DEGRADED_BLACKOUT" ? "DEGRADED" : "Clear");
+      document.getElementById("kpiObs").style.color = isUnass ? "#E05246" : (physics.visionStatus === "DEGRADED_BLACKOUT" ? "#D2C77A" : "#84B89B");
+      document.getElementById("kpiTtc").textContent = `Mode: ${out.viram.modeUsed}`;
+    }
+
+    renderSafetyReadouts({ out, physics, hystState, activeSpeedKmh, postedLimit });
+  } finally {
+    isProcessingFrame = false;
+    if (!document.hidden) {
+      const targetIntervalMs = Math.round(1000 / currentTargetFps);
+      const elapsedMs = performance.now() - (lastTickMs ?? performance.now());
+      scheduleNextTick(Math.max(16, targetIntervalMs - elapsedMs));
+    }
+  }
+}
+
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) {
+    cancelScheduledLoop();
+    stopVideoFrameTracking();
+    releaseWakeLock();
+  } else {
+    lastTickMs = null;
+    lastVideoArrivalMs = null;
+    if (inputMode === "camera" || inputMode === "video") {
+      startVideoFrameTracking();
+    }
+    if (nightHudOpen && isCockpitFullscreen()) {
+      requestWakeLockIfEligible();
+    }
+    scheduleNextTick(0);
+  }
+});
+
+scheduleNextTick(0);
 
 // TAB 2: Odisha Sanjaya Map + Airplane-Mode Offline SVG Corridor Fallback
 function formatProvenanceBadge(c) {
