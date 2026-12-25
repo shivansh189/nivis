@@ -301,8 +301,8 @@ Tier-1 runs today at **INR 0** (+INR 150 windshield clip). Full Tier-2 specs, mo
 | :--- | :--- |
 | **Shivansh Sahni** | Project Lead, architecture, IRC braking & visibility physics (`engine/speed_physics.py`), vision pipeline (`engine/vision_physics.py`), offline Mobile PWA (`static/`), Odisha *Sanjaya* audit & Tier-2 spec (`engine/sanjaya_audit.py`, `hardware/`), and PR #3 security/concurrency follow-up fixes (`14788d1`). |
 | **Vaishnavi Mishra** | Data provenance hardening & PWA lifecycle cleanup (PR #1), logging security, GPS consent, coordinate coarsening, idempotency & revocation hardening (PR #2 & PR #3), Field Instrument UI/mobile UX redesign, OLED Night HUD, adaptive FPS lifecycle & JS regression suite (PR #6). |
-| **`namrathagowda0405`** | Backend hardening milestone (HTTP security headers, rate limiting, `200 m / 60 s` spatial-temporal dedup, two-pass consensus tagging, automated `unittest` suite), script reorganization, real-world IDD-AW benchmarking, submission packager, and open-source documentation (PR #4 & PR #5). |
-| **Dhrrishit V. Deka** (`dhrrishitvdeka`) | Research, validation support, and hackathon pitch & documentation review. |
+| **`Namratha Gowda`** | Backend hardening milestone (HTTP security headers, rate limiting, `200 m / 60 s` spatial-temporal dedup, two-pass consensus tagging, automated `unittest` suite), script reorganization, real-world IDD-AW benchmarking, submission packager, and open-source documentation (PR #4 & PR #5). |
+| **Dhrrishit V. Deka** | Research, validation support, and hackathon pitch & documentation review. |
 
 ---
 
