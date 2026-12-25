@@ -127,11 +127,13 @@ Open `http://localhost:8000` in Android Chrome and tap **Add to Home Screen** fo
 
 | Method | Path | Purpose |
 | :---: | :--- | :--- |
-| `GET` | `/api/benchmark` | Returns `results/synthetic_stress_test.json` (generates on first miss) |
-| `GET` | `/api/corridors` | Returns seeded Odisha corridors plus active session logs |
+| `GET` | `/api/health` | Returns server uptime, worker cap, compression support, and per-route `p50`/`p95` latency |
+| `GET` | `/api/benchmark` | Returns `results/synthetic_stress_test.json` with `ETag`/`304` and `gzip`/`br` compression |
+| `GET` | `/api/benchmark/real` | Returns `results/real_indian_benchmark.json` (157 IDD-AW Indian road frames) |
+| `GET` | `/api/corridors` | Returns seeded Odisha corridors plus live session logs (supports optional `?limit=&offset=`) |
 | `GET` | `/api/sanjaya/geojson` | Returns CoERS *Sanjaya*-compatible GeoJSON `FeatureCollection` |
 | `GET` | `/api/sanjaya/download` | Downloads `nivis_odisha_sanjaya.geojson` |
-| `GET` | `/assets/benchmark_charts.png`, `/assets/nir_pod_schematic.svg` | Serves benchmark chart and Tier-2 schematic |
+| `GET` | `/assets/benchmark_charts.png`, `/assets/nir_pod_schematic.svg`, `/assets/real_proof_frames/*` | Serves charts, schematic, and real IDD-AW proof PNGs with `ETag` caching |
 | `POST` | `/api/physics` | Computes IRC stopping distance, `OHI`, and clamped `V_advisory` |
 | `POST` | `/api/sanjaya/log` | Logs consented event (rate-limited, deduplicated, consensus-tagged) |
 | `POST` | `/api/sanjaya/revoke` | Tombstones an `idempotency_key` (`409`) and purges/demotes its pass |

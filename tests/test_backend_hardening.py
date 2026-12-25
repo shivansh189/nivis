@@ -10,6 +10,7 @@ Covers:
 
 from __future__ import annotations
 
+import gzip
 import http.client
 import json
 import os
@@ -478,6 +479,66 @@ class TestBackendHardeningHTTP(unittest.TestCase):
         r_bool, _ = self._request("POST", "/api/physics", {"speed_kmh": 60, "live_gps_mode": "yes"})
         r_miss, _ = self._request("POST", "/api/physics", {"glare_index": 0.4})
         self.assertEqual((r_neg.status, r_glare.status, r_bool.status, r_miss.status), (400, 400, 400, 400))
+
+    def test_health_p95_metrics_and_request_correlation(self):
+        # Issue a request with a valid custom correlation ID
+        r1, _ = self._request("GET", "/api/corridors", headers={"X-Request-Id": "req-nivis-42"})
+        self.assertEqual(r1.status, 200)
+        self.assertEqual(r1.getheader("X-Request-Id"), "req-nivis-42")
+        self.assertIsNotNone(r1.getheader("X-Response-Time-Ms"))
+
+        # Unsafe correlation ID must be replaced with a generated hex token
+        r2, _ = self._request("GET", "/api/corridors", headers={"X-Request-Id": "bad/id with spaces"})
+        self.assertEqual(r2.status, 200)
+        self.assertNotEqual(r2.getheader("X-Request-Id"), "bad/id with spaces")
+
+        r_health, body_h = self._request("GET", "/api/health")
+        self.assertEqual(r_health.status, 200)
+        self._assert_security_headers(r_health.headers)
+        h = json.loads(body_h)
+        self.assertEqual(h["status"], "ok")
+        self.assertEqual(h["service"], "NIVIS")
+        self.assertIn("gzip", h["compression_supported"])
+        self.assertGreaterEqual(h["metrics"]["total_requests"], 2)
+        self.assertGreaterEqual(h["metrics"]["p95_ms"], 0.0)
+        self.assertIn("/api/corridors", h["metrics"]["routes"])
+
+    def test_corridors_pagination_and_validation(self):
+        r_all, b_all = self._request("GET", "/api/corridors")
+        self.assertEqual(r_all.status, 200)
+        d_all = json.loads(b_all)
+        total = len(d_all["corridors"])
+        self.assertEqual(d_all["pagination"]["total"], total)
+        self.assertEqual(d_all["pagination"]["offset"], 0)
+        self.assertFalse(d_all["pagination"]["has_more"])
+
+        r_page, b_page = self._request("GET", "/api/corridors?limit=2&offset=1")
+        self.assertEqual(r_page.status, 200)
+        d_page = json.loads(b_page)
+        self.assertEqual(len(d_page["corridors"]), 2)
+        self.assertEqual(d_page["corridors"], d_all["corridors"][1:3])
+        self.assertEqual(d_page["pagination"], {"total": total, "limit": 2, "offset": 1, "has_more": total > 3})
+
+        r_bad_lim, _ = self._request("GET", "/api/corridors?limit=0")
+        r_bad_big, _ = self._request("GET", "/api/corridors?limit=999")
+        r_bad_off, _ = self._request("GET", "/api/corridors?offset=-1")
+        self.assertEqual((r_bad_lim.status, r_bad_big.status, r_bad_off.status), (400, 400, 400))
+
+    def test_gzip_compression_and_etag_304(self):
+        r_gz, raw_gz = self._request("GET", "/api/benchmark", headers={"Accept-Encoding": "gzip"})
+        self.assertEqual(r_gz.status, 200)
+        self.assertEqual(r_gz.getheader("Content-Encoding"), "gzip")
+        self.assertEqual(r_gz.getheader("Vary"), "Accept-Encoding")
+        etag = r_gz.getheader("ETag")
+        self.assertTrue(etag and etag.startswith('"'))
+        decompressed = json.loads(gzip.decompress(raw_gz).decode("utf-8"))
+        self.assertIn("scenarios", decompressed)
+
+        # Conditional GET with matching ETag returns 304 Not Modified with security headers
+        r_304, body_304 = self._request("GET", "/api/benchmark", headers={"If-None-Match": etag})
+        self.assertEqual(r_304.status, 304)
+        self.assertEqual(body_304, b"")
+        self._assert_security_headers(r_304.headers)
 
 
 if __name__ == "__main__":

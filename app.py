@@ -9,8 +9,12 @@ directly on any Android phone over local Wi-Fi!).
 """
 
 from __future__ import annotations
+import gzip
+import hashlib
 import json
 import os
+import re
+import secrets
 import sys
 import math
 import socket
@@ -21,7 +25,12 @@ from collections import OrderedDict, deque
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from http.server import HTTPServer, SimpleHTTPRequestHandler
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
+
+try:
+    import brotli as _BROTLI
+except ImportError:
+    _BROTLI = None
 
 ROOT_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, ROOT_DIR)
@@ -55,6 +64,19 @@ MAX_PENDING_CONNECTIONS = 32
 LOG_RATE_LIMIT_MAX_REQUESTS = 10
 LOG_RATE_LIMIT_WINDOW_S = 60.0
 MAX_RATE_LIMIT_CLIENTS = 1024
+MAX_METRICS_ROUTES = 32
+MAX_METRICS_SAMPLES_PER_ROUTE = 256
+MIN_COMPRESS_BYTES = 512
+MAX_PAGE_LIMIT = 200
+_SAFE_REQUEST_ID_RE = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
+_COMPRESSIBLE_PREFIXES = (
+    "application/json",
+    "application/geo+json",
+    "application/javascript",
+    "text/",
+    "image/svg+xml",
+)
+SERVER_START_MONO = time.monotonic()
 
 CONTENT_SECURITY_POLICY = "; ".join([
     "default-src 'self'",
@@ -93,6 +115,85 @@ EVENT_PASSES: dict[str, list[dict]] = {}
 EVENT_META: dict[str, dict] = {}
 REVOKED_IDEMPOTENCY_KEYS: OrderedDict[str, None] = OrderedDict()
 LIVE_EVENT_SEQ: int = 0
+
+
+class RequestMetricsTracker:
+    """Thread-safe, bounded sliding-window API latency (p50/p95) and error tracker."""
+
+    def __init__(
+        self,
+        max_routes: int = MAX_METRICS_ROUTES,
+        samples_per_route: int = MAX_METRICS_SAMPLES_PER_ROUTE,
+    ):
+        self._max_routes = max(1, int(max_routes))
+        self._samples_per_route = max(16, int(samples_per_route))
+        self._lock = threading.Lock()
+        self._routes: OrderedDict[str, dict] = OrderedDict()
+        self._all_latencies: deque[float] = deque(maxlen=self._samples_per_route * 2)
+        self._total_requests = 0
+        self._total_errors = 0
+
+    @staticmethod
+    def _normalize_route(path: str) -> str:
+        clean = (path or "/").split("?", 1)[0]
+        if clean.startswith("/assets/real_proof_frames/"):
+            return "/assets/real_proof_frames/*"
+        if clean.startswith("/js/") or clean.startswith("/css/") or clean.startswith("/audio/"):
+            return f"/{clean.split('/', 2)[1]}/*"
+        return clean[:64]
+
+    @staticmethod
+    def _percentile(values: list[float], pct: float) -> float:
+        if not values:
+            return 0.0
+        ordered = sorted(values)
+        idx = min(len(ordered) - 1, max(0, int(math.ceil((pct / 100.0) * len(ordered))) - 1))
+        return round(ordered[idx], 2)
+
+    def record(self, path: str, status: int, latency_ms: float) -> None:
+        route = self._normalize_route(path)
+        lat = max(0.0, float(latency_ms))
+        is_err = int(status) >= 400
+        with self._lock:
+            self._total_requests += 1
+            if is_err:
+                self._total_errors += 1
+            self._all_latencies.append(lat)
+            entry = self._routes.get(route)
+            if entry is None:
+                while len(self._routes) >= self._max_routes:
+                    self._routes.popitem(last=False)
+                entry = {"count": 0, "errors": 0, "latencies": deque(maxlen=self._samples_per_route)}
+                self._routes[route] = entry
+            else:
+                self._routes.move_to_end(route)
+            entry["count"] += 1
+            if is_err:
+                entry["errors"] += 1
+            entry["latencies"].append(lat)
+
+    def snapshot(self) -> dict:
+        with self._lock:
+            all_vals = list(self._all_latencies)
+            routes_out = {}
+            for route, entry in self._routes.items():
+                vals = list(entry["latencies"])
+                routes_out[route] = {
+                    "count": entry["count"],
+                    "errors": entry["errors"],
+                    "p50_ms": self._percentile(vals, 50.0),
+                    "p95_ms": self._percentile(vals, 95.0),
+                }
+            return {
+                "total_requests": self._total_requests,
+                "total_errors": self._total_errors,
+                "p50_ms": self._percentile(all_vals, 50.0),
+                "p95_ms": self._percentile(all_vals, 95.0),
+                "routes": routes_out,
+            }
+
+
+SERVER_METRICS = RequestMetricsTracker()
 
 
 class SlidingWindowRateLimiter:
@@ -494,6 +595,10 @@ class NivisHandler(SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
         self._req_deadline = 0.0
         self._response_started = False
+        self._req_start_mono = 0.0
+        self._request_id = ""
+        self._last_status = 0
+        self._last_latency_ms = 0.0
         super().__init__(*args, directory=os.path.join(ROOT_DIR, "static"), **kwargs)
 
     def setup(self):
@@ -503,11 +608,38 @@ class NivisHandler(SimpleHTTPRequestHandler):
 
     def send_response(self, code, message=None):
         self._response_started = True
+        self._last_status = int(code)
+        if self._req_start_mono > 0.0:
+            self._last_latency_ms = round((time.monotonic() - self._req_start_mono) * 1000.0, 2)
         super().send_response(code, message)
+
+    def log_message(self, format, *args):
+        if os.environ.get("NIVIS_QUIET_LOGS", "").strip() == "1":
+            return
+        if os.environ.get("NIVIS_LOG_FORMAT", "json").strip().lower() == "text":
+            return super().log_message(format, *args)
+        record = {
+            "ts": datetime.now(timezone.utc).isoformat(),
+            "level": "warn" if self._last_status >= 400 else "info",
+            "request_id": self._request_id or "-",
+            "method": getattr(self, "command", "-") or "-",
+            "path": (getattr(self, "path", "/") or "/").split("?", 1)[0],
+            "status": self._last_status,
+            "latency_ms": self._last_latency_ms,
+            "client": self.address_string(),
+        }
+        try:
+            sys.stderr.write(json.dumps(record, separators=(",", ":")) + "\n")
+        except OSError:
+            pass
 
     def parse_request(self):
         try:
-            return super().parse_request()
+            ok = super().parse_request()
+            if ok:
+                inbound_id = (self.headers.get("X-Request-Id") or "").strip()
+                self._request_id = inbound_id if _SAFE_REQUEST_ID_RE.match(inbound_id) else secrets.token_hex(8)
+            return ok
         except TimeoutError:
             self.close_connection = True
             if not self._response_started:
@@ -520,8 +652,12 @@ class NivisHandler(SimpleHTTPRequestHandler):
             return False
 
     def handle_one_request(self):
-        self._req_deadline = time.monotonic() + REQUEST_TIMEOUT_S
+        self._req_start_mono = time.monotonic()
+        self._req_deadline = self._req_start_mono + REQUEST_TIMEOUT_S
         self._response_started = False
+        self._request_id = secrets.token_hex(8)
+        self._last_status = 0
+        self._last_latency_ms = 0.0
         if isinstance(self.rfile, _DeadlineReader):
             self.rfile.set_deadline(self._req_deadline)
         try:
@@ -535,6 +671,10 @@ class NivisHandler(SimpleHTTPRequestHandler):
                     pass
         except OSError:
             self.close_connection = True
+        finally:
+            if self._response_started and self._req_start_mono > 0.0:
+                lat_ms = round((time.monotonic() - self._req_start_mono) * 1000.0, 2)
+                SERVER_METRICS.record(getattr(self, "path", "/"), self._last_status, lat_ms)
 
     def _allowed_hosts(self) -> set[str]:
         hosts = getattr(self.server, "allowed_hosts", None)
@@ -605,23 +745,83 @@ class NivisHandler(SimpleHTTPRequestHandler):
                 except (TimeoutError, OSError):
                     pass
 
-    def _send_json(self, payload: dict | list, status: int = 200, extra_headers: dict[str, str] | None = None):
+    def _maybe_compress(self, raw: bytes, content_type: str) -> tuple[bytes, str | None]:
+        if len(raw) < MIN_COMPRESS_BYTES:
+            return raw, None
+        ctype_base = content_type.split(";", 1)[0].strip().lower()
+        if not any(ctype_base.startswith(p) for p in _COMPRESSIBLE_PREFIXES):
+            return raw, None
+        accept = (self.headers.get("Accept-Encoding") or "").lower()
+        if not accept:
+            return raw, None
+        encodings = {part.split(";", 1)[0].strip() for part in accept.split(",")}
+        if _BROTLI is not None and "br" in encodings:
+            return _BROTLI.compress(raw, quality=4), "br"
+        if "gzip" in encodings:
+            return gzip.compress(raw, compresslevel=6), "gzip"
+        return raw, None
+
+    @staticmethod
+    def _compute_etag(raw: bytes) -> str:
+        return f'"{hashlib.sha256(raw).hexdigest()[:24]}"'
+
+    def _matches_if_none_match(self, etag: str) -> bool:
+        inm = (self.headers.get("If-None-Match") or "").strip()
+        if not inm:
+            return False
+        if inm == "*":
+            return True
+        candidates = [c.strip() for c in inm.split(",")]
+        return etag in candidates or f"W/{etag}" in candidates
+
+    def _send_json(
+        self,
+        payload: dict | list,
+        status: int = 200,
+        extra_headers: dict[str, str] | None = None,
+        cache_control: str | None = None,
+        use_etag: bool = False,
+    ):
         raw = json.dumps(payload, indent=2).encode("utf-8")
+        etag = self._compute_etag(raw) if (use_etag and status == 200) else None
+        if etag and self._matches_if_none_match(etag):
+            self.send_response(304)
+            self.send_header("ETag", etag)
+            if cache_control:
+                self.send_header("Cache-Control", cache_control)
+            self.send_header("Vary", "Accept-Encoding")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            self.wfile.flush()
+            return
+
+        body, encoding = self._maybe_compress(raw, "application/json")
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
-        self.send_header("Content-Length", str(len(raw)))
+        if encoding:
+            self.send_header("Content-Encoding", encoding)
+            self.send_header("Vary", "Accept-Encoding")
+        if etag:
+            self.send_header("ETag", etag)
+        if cache_control:
+            self.send_header("Cache-Control", cache_control)
+        self.send_header("Content-Length", str(len(body)))
         if self.close_connection:
             self.send_header("Connection", "close")
         if extra_headers:
             for hk, hv in extra_headers.items():
                 self.send_header(hk, hv)
         self.end_headers()
-        self.wfile.write(raw)
+        self.wfile.write(body)
         self.wfile.flush()
 
     def end_headers(self):
         for hk, hv in SECURITY_HEADERS.items():
             self.send_header(hk, hv)
+        if self._request_id:
+            self.send_header("X-Request-Id", self._request_id)
+        if self._response_started:
+            self.send_header("X-Response-Time-Ms", f"{self._last_latency_ms:.2f}")
         super().end_headers()
 
     def _client_rate_limit_key(self) -> str:
@@ -631,25 +831,65 @@ class NivisHandler(SimpleHTTPRequestHandler):
                 return xff
         return str(self.client_address[0]) if self.client_address else "unknown"
 
-    def _send_file(self, abs_path: str, download_name: str | None = None):
+    def _send_file(
+        self,
+        abs_path: str,
+        download_name: str | None = None,
+        cache_control: str = "public, max-age=300",
+    ):
         if not os.path.isfile(abs_path):
             self.send_error(404, "File not found")
             return
         ctype, _ = mimetypes.guess_type(abs_path)
         ctype = ctype or "application/octet-stream"
         with open(abs_path, "rb") as f:
-            data = f.read()
+            raw = f.read()
+        etag = self._compute_etag(raw)
+        if not download_name and self._matches_if_none_match(etag):
+            self.send_response(304)
+            self.send_header("ETag", etag)
+            self.send_header("Cache-Control", cache_control)
+            self.send_header("Vary", "Accept-Encoding")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            self.wfile.flush()
+            return
+        body, encoding = self._maybe_compress(raw, ctype)
         self.send_response(200)
         self.send_header("Content-Type", ctype)
-        self.send_header("Content-Length", str(len(data)))
+        if encoding:
+            self.send_header("Content-Encoding", encoding)
+            self.send_header("Vary", "Accept-Encoding")
+        self.send_header("ETag", etag)
+        self.send_header("Cache-Control", cache_control)
+        self.send_header("Content-Length", str(len(body)))
         if download_name:
             self.send_header("Content-Disposition", f'attachment; filename="{download_name}"')
         self.end_headers()
-        self.wfile.write(data)
+        self.wfile.write(body)
+        self.wfile.flush()
 
     def do_GET(self):
         parsed = urlparse(self.path)
         path = parsed.path
+
+        if path == "/api/health":
+            with STATE_LOCK:
+                live_count = len(LIVE_LOGGED_EVENTS)
+            max_w = getattr(self.server, "_max_workers", MAX_CONCURRENT_WORKERS)
+            comp = ["br", "gzip"] if _BROTLI is not None else ["gzip"]
+            return self._send_json(
+                {
+                    "status": "ok",
+                    "service": "NIVIS",
+                    "uptime_s": round(time.monotonic() - SERVER_START_MONO, 2),
+                    "max_workers": max_w,
+                    "live_logged_events": live_count,
+                    "compression_supported": comp,
+                    "metrics": SERVER_METRICS.snapshot(),
+                },
+                cache_control="no-store",
+            )
 
         if path == "/api/benchmark":
             report_path = os.path.join(ROOT_DIR, "results", "synthetic_stress_test.json")
@@ -661,7 +901,7 @@ class NivisHandler(SimpleHTTPRequestHandler):
                 else:
                     with open(report_path, "r", encoding="utf-8") as f:
                         data = json.load(f)
-            return self._send_json(data)
+            return self._send_json(data, cache_control="public, max-age=60", use_etag=True)
 
         if path == "/api/benchmark/real":
             real_path = os.path.join(ROOT_DIR, "results", "real_indian_benchmark.json")
@@ -669,30 +909,72 @@ class NivisHandler(SimpleHTTPRequestHandler):
                 return self._send_json({"error": "Real Indian benchmark report not found"}, status=404)
             with open(real_path, "r", encoding="utf-8") as f:
                 data = json.load(f)
-            return self._send_json(data)
+            return self._send_json(data, cache_control="public, max-age=300", use_etag=True)
 
         if path == "/api/sanjaya/geojson":
             with STATE_LOCK:
                 snapshot = list(LIVE_LOGGED_EVENTS)
-            return self._send_json(build_sanjaya_geojson(snapshot))
+            return self._send_json(build_sanjaya_geojson(snapshot), cache_control="no-store")
 
         if path == "/api/sanjaya/download":
             with STATE_LOCK:
                 snapshot = list(LIVE_LOGGED_EVENTS)
             payload = build_sanjaya_geojson(snapshot)
             raw = json.dumps(payload, indent=2).encode("utf-8")
+            body, encoding = self._maybe_compress(raw, "application/geo+json")
             self.send_response(200)
             self.send_header("Content-Type", "application/geo+json")
+            if encoding:
+                self.send_header("Content-Encoding", encoding)
+                self.send_header("Vary", "Accept-Encoding")
             self.send_header("Content-Disposition", 'attachment; filename="nivis_odisha_sanjaya.geojson"')
-            self.send_header("Content-Length", str(len(raw)))
+            self.send_header("Content-Length", str(len(body)))
             self.end_headers()
-            self.wfile.write(raw)
+            self.wfile.write(body)
+            self.wfile.flush()
             return
 
         if path == "/api/corridors":
+            qs = parse_qs(parsed.query, keep_blank_values=True)
+            offset = 0
+            limit = None
+            if "offset" in qs:
+                raw_off = qs["offset"][0].strip()
+                if not raw_off.isascii() or not raw_off.isdigit():
+                    return self._send_json({"error": "offset must be a non-negative integer"}, status=400)
+                offset = int(raw_off)
+            if "limit" in qs:
+                raw_lim = qs["limit"][0].strip()
+                if not raw_lim.isascii() or not raw_lim.isdigit():
+                    return self._send_json({"error": "limit must be a positive integer"}, status=400)
+                limit = int(raw_lim)
+                if limit < 1 or limit > MAX_PAGE_LIMIT:
+                    return self._send_json({"error": f"limit must be between 1 and {MAX_PAGE_LIMIT}"}, status=400)
+
             with STATE_LOCK:
                 snapshot = list(LIVE_LOGGED_EVENTS)
-            return self._send_json({"corridors": ODISHA_NIGHT_CORRIDORS + snapshot})
+            all_corridors = ODISHA_NIGHT_CORRIDORS + snapshot
+            total = len(all_corridors)
+            if limit is None:
+                sliced = all_corridors[offset:]
+                eff_limit = len(sliced)
+                has_more = False
+            else:
+                sliced = all_corridors[offset : offset + limit]
+                eff_limit = limit
+                has_more = (offset + limit) < total
+            return self._send_json(
+                {
+                    "corridors": sliced,
+                    "pagination": {
+                        "total": total,
+                        "limit": eff_limit,
+                        "offset": offset,
+                        "has_more": has_more,
+                    },
+                },
+                cache_control="no-store",
+            )
 
         if path == "/assets/benchmark_charts.png":
             chart_path = os.path.join(ROOT_DIR, "results", "benchmark_charts.png")
@@ -744,6 +1026,7 @@ class NivisHandler(SimpleHTTPRequestHandler):
 
         if self.headers.get("Transfer-Encoding") is not None:
             self.close_connection = True
+            self._drain_small_body_if_present()
             return self._send_json({"error": "Transfer-Encoding is not supported"}, status=501)
 
         cl_headers = self.headers.get_all("Content-Length") or []

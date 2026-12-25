@@ -736,13 +736,78 @@ function setLogBtnStatus(text, resetAfterMs = 2200) {
   }
 }
 
+function fetchWithTimeout(url, opts = {}, timeoutMs = 8000) {
+  if (typeof AbortController !== "function" || !timeoutMs || timeoutMs <= 0) {
+    return fetch(url, opts);
+  }
+  const timerController = new AbortController();
+  const externalSignal = opts.signal;
+  const onExternalAbort = () => timerController.abort();
+  if (externalSignal) {
+    if (externalSignal.aborted) {
+      timerController.abort();
+    } else if (typeof externalSignal.addEventListener === "function") {
+      externalSignal.addEventListener("abort", onExternalAbort, { once: true });
+    }
+  }
+  const timerId = setTimeout(() => timerController.abort(), timeoutMs);
+  return fetch(url, { ...opts, signal: timerController.signal }).finally(() => {
+    clearTimeout(timerId);
+    if (externalSignal && typeof externalSignal.removeEventListener === "function") {
+      externalSignal.removeEventListener("abort", onExternalAbort);
+    }
+  });
+}
+
+function debounce(fn, delayMs = 200) {
+  let timer = null;
+  return (...args) => {
+    if (timer !== null) clearTimeout(timer);
+    timer = setTimeout(() => {
+      timer = null;
+      fn(...args);
+    }, delayMs);
+  };
+}
+
+function renderTableSkeleton(tbody, colCount, rowCount = 3) {
+  if (!tbody) return;
+  const rows = [];
+  for (let r = 0; r < rowCount; r++) {
+    const tr = makeEl("tr");
+    for (let c = 0; c < colCount; c++) {
+      const td = makeEl("td");
+      td.appendChild(makeEl("span", "", "skeleton-bar"));
+      tr.appendChild(td);
+    }
+    rows.push(tr);
+  }
+  tbody.replaceChildren(...rows);
+}
+
+function renderTableEmptyState(tbody, colCount, message, actionLabel = null, onAction = null) {
+  if (!tbody) return;
+  const tr = makeEl("tr");
+  const td = makeEl("td", "", "empty-state-cell");
+  td.colSpan = colCount;
+  td.appendChild(makeEl("span", message));
+  if (actionLabel && typeof onAction === "function") {
+    const btn = makeEl("button", actionLabel, "btn");
+    btn.type = "button";
+    btn.addEventListener("click", onAction);
+    td.appendChild(btn);
+  }
+  tr.appendChild(td);
+  tbody.replaceChildren(tr);
+}
+
 function revokeGpsLogOnServer(idempotencyKey) {
   if (!idempotencyKey) return;
-  fetch("/api/sanjaya/revoke", {
+  fetchWithTimeout("/api/sanjaya/revoke", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ idempotency_key: idempotencyKey }),
-  }).catch(() => {});
+  }, 6000).catch(() => {});
 }
 
 if (gpsConsentCheckbox) {
@@ -836,6 +901,7 @@ document.getElementById("btnLogSanjaya").addEventListener("click", async () => {
   activeLogPayload = payload;
   isLoggingSanjaya = true;
   btn.disabled = true;
+  setLogBtnStatus("Logging observation...", 0);
   try {
     const fetchOpts = {
       method: "POST",
@@ -843,7 +909,7 @@ document.getElementById("btnLogSanjaya").addEventListener("click", async () => {
       body: JSON.stringify(payload),
     };
     if (controller) fetchOpts.signal = controller.signal;
-    const res = await fetch("/api/sanjaya/log", fetchOpts);
+    const res = await fetchWithTimeout("/api/sanjaya/log", fetchOpts, 8000);
 
     // If user revoked GPS consent while the response was returning, purge server-side and discard
     if (isGpsBearingPayload(payload) && !gpsConsentCheckbox?.checked) {
@@ -1678,18 +1744,108 @@ function renderOfflineCorridorSvg(corridors) {
   svg.replaceChildren(...nodes);
 }
 
+let cachedCorridors = [];
+
+function renderCorridorTable(corridors, queryText = "") {
+  const tbody = document.querySelector("#corridorTable tbody");
+  if (!tbody) return;
+  const q = String(queryText || "").trim().toLowerCase();
+  const filtered = q
+    ? corridors.filter((c) => {
+        const hay = `${c.name ?? ""} ${c.district ?? ""} ${c.road_type ?? ""} ${c.severity ?? ""} ${c.recommended_fix ?? ""}`.toLowerCase();
+        return hay.includes(q);
+      })
+    : corridors;
+
+  if (filtered.length === 0) {
+    if (q) {
+      renderTableEmptyState(
+        tbody,
+        6,
+        `No corridors match "${queryText.trim()}".`,
+        "Clear Filter",
+        () => {
+          const inp = document.getElementById("corridorSearchInput");
+          if (inp) inp.value = "";
+          renderCorridorTable(cachedCorridors, "");
+        },
+      );
+    } else {
+      renderTableEmptyState(tbody, 6, "No corridor audit records available yet.");
+    }
+    return;
+  }
+
+  const rows = filtered.map((c) => {
+    const tr = makeEl("tr");
+    const badge = formatProvenanceBadge(c);
+    const coordLabel = formatCoordProvenance(c);
+    const ohiCls = Number.isFinite(c.peak_ohi) ? (c.peak_ohi >= 2.0 ? "danger" : "warn") : "muted";
+
+    const tdName = makeEl("td");
+    tdName.appendChild(makeEl("strong", c.name ?? "Unnamed corridor"));
+    tdName.appendChild(document.createTextNode(" "));
+    tdName.appendChild(makeEl("span", badge.text, `pill ${badge.cls}`));
+    tdName.appendChild(makeEl("br"));
+    const metaSpan = makeEl("span", `${c.district ?? "Unknown district"} · ${coordLabel}`);
+    metaSpan.style.cssText = "color:var(--muted);font-size:11px;";
+    tdName.appendChild(metaSpan);
+
+    const tdRoad = makeEl("td", c.road_type ?? "N/A");
+
+    const tdSpeed = makeEl("td");
+    tdSpeed.appendChild(document.createTextNode(`${formatMetric(c.avg_night_speed_kmh, " km/h")} / `));
+    tdSpeed.appendChild(makeEl("strong", formatMetric(c.measured_d_vis_m, " m")));
+
+    const tdOhi = makeEl("td");
+    tdOhi.appendChild(makeEl("span", formatMetric(c.peak_ohi, "x"), `pill ${ohiCls}`));
+
+    const tdFix = makeEl("td", c.recommended_fix ?? "N/A");
+
+    const tdCost = makeEl("td");
+    tdCost.appendChild(makeEl("strong", formatCostInr(c.est_fix_cost_inr)));
+
+    tr.append(tdName, tdRoad, tdSpeed, tdOhi, tdFix, tdCost);
+    return tr;
+  });
+  tbody.replaceChildren(...rows);
+}
+
+const corridorSearchInput = document.getElementById("corridorSearchInput");
+if (corridorSearchInput) {
+  corridorSearchInput.addEventListener(
+    "input",
+    debounce(() => {
+      renderCorridorTable(cachedCorridors, corridorSearchInput.value);
+    }, 200),
+  );
+}
+
 async function initOrRefreshMap() {
   const reqId = ++mapRefreshSeq;
+  const tbody = document.querySelector("#corridorTable tbody");
+  if (cachedCorridors.length === 0) {
+    renderTableSkeleton(tbody, 6, 4);
+  }
   let corridors;
   try {
-    const res = await fetch("/api/corridors");
-    if (!res.ok) return;
+    const res = await fetchWithTimeout("/api/corridors", {}, 8000);
+    if (!res.ok) {
+      if (cachedCorridors.length === 0) {
+        renderTableEmptyState(tbody, 6, `Corridor data unavailable (HTTP ${res.status}).`);
+      }
+      return;
+    }
     const data = await res.json();
     corridors = Array.isArray(data?.corridors) ? data.corridors : [];
   } catch {
+    if (cachedCorridors.length === 0) {
+      renderTableEmptyState(tbody, 6, "Offline: corridor audit API unreachable.");
+    }
     return;
   }
   if (reqId !== mapRefreshSeq) return;
+  cachedCorridors = corridors;
 
   const mapDiv = document.getElementById("sanjayaMap");
   const offWrap = document.getElementById("offlineMapWrap");
@@ -1738,54 +1894,28 @@ async function initOrRefreshMap() {
     }
   }
 
-  const tbody = document.querySelector("#corridorTable tbody");
-  const rows = corridors.map((c) => {
-    const tr = makeEl("tr");
-    const badge = formatProvenanceBadge(c);
-    const coordLabel = formatCoordProvenance(c);
-    const ohiCls = Number.isFinite(c.peak_ohi) ? (c.peak_ohi >= 2.0 ? "danger" : "warn") : "muted";
-
-    const tdName = makeEl("td");
-    tdName.appendChild(makeEl("strong", c.name ?? "Unnamed corridor"));
-    tdName.appendChild(document.createTextNode(" "));
-    tdName.appendChild(makeEl("span", badge.text, `pill ${badge.cls}`));
-    tdName.appendChild(makeEl("br"));
-    const metaSpan = makeEl("span", `${c.district ?? "Unknown district"} · ${coordLabel}`);
-    metaSpan.style.cssText = "color:var(--muted);font-size:11px;";
-    tdName.appendChild(metaSpan);
-
-    const tdRoad = makeEl("td", c.road_type ?? "N/A");
-
-    const tdSpeed = makeEl("td");
-    tdSpeed.appendChild(document.createTextNode(`${formatMetric(c.avg_night_speed_kmh, " km/h")} / `));
-    tdSpeed.appendChild(makeEl("strong", formatMetric(c.measured_d_vis_m, " m")));
-
-    const tdOhi = makeEl("td");
-    tdOhi.appendChild(makeEl("span", formatMetric(c.peak_ohi, "x"), `pill ${ohiCls}`));
-
-    const tdFix = makeEl("td", c.recommended_fix ?? "N/A");
-
-    const tdCost = makeEl("td");
-    tdCost.appendChild(makeEl("strong", formatCostInr(c.est_fix_cost_inr)));
-
-    tr.append(tdName, tdRoad, tdSpeed, tdOhi, tdFix, tdCost);
-    return tr;
-  });
-  tbody.replaceChildren(...rows);
+  renderCorridorTable(corridors, corridorSearchInput ? corridorSearchInput.value : "");
 }
 
-// TAB 3: Controlled Synthetic Benchmark Loader
+// TAB 3: Controlled Synthetic & Real Indian Road Benchmark Loader
 async function loadBenchmarks() {
+  const synthTbody = document.querySelector("#benchTable tbody");
+  const realTbody = document.querySelector("#realBenchTable tbody");
+  renderTableSkeleton(synthTbody, 7, 4);
+  if (realTbody) renderTableSkeleton(realTbody, 6, 4);
+
   let data;
   try {
-    const res = await fetch("/api/benchmark");
+    const res = await fetchWithTimeout("/api/benchmark", {}, 8000);
     if (!res.ok) {
       document.getElementById("benchCpuPill").textContent = `Benchmark unavailable (HTTP ${res.status})`;
+      renderTableEmptyState(synthTbody, 7, `Synthetic benchmark unavailable (HTTP ${res.status}).`);
       return;
     }
     data = await res.json();
   } catch {
     document.getElementById("benchCpuPill").textContent = "Benchmark unavailable (offline)";
+    renderTableEmptyState(synthTbody, 7, "Offline: run `python scripts/benchmark_failures.py` locally to inspect CLI output.");
     return;
   }
   if (
@@ -1796,12 +1926,13 @@ async function loadBenchmarks() {
     !Array.isArray(data.summary.honest_limitations)
   ) {
     document.getElementById("benchCpuPill").textContent = "Benchmark unavailable (invalid data)";
+    renderTableEmptyState(synthTbody, 7, "Benchmark response could not be validated.");
     return;
   }
   document.getElementById("benchCpuPill").textContent =
     `Python CPU: median ${data.summary.median_cpu_ms_per_frame} ms (p95 ${data.summary.p95_cpu_ms_per_frame} ms)`;
 
-  const tbody = document.querySelector("#benchTable tbody");
+  const tbody = synthTbody;
   const rows = data.scenarios.map((r) => {
     const tr = makeEl("tr");
 
@@ -1857,12 +1988,12 @@ async function loadBenchmarks() {
 
   // Also load separate Real Indian Road (IDD-AW) benchmark if DOM container exists
   const realPill = document.getElementById("realBenchPill");
-  const realTbody = document.querySelector("#realBenchTable tbody");
   if (realPill && realTbody) {
     try {
-      const rRes = await fetch("/api/benchmark/real");
+      const rRes = await fetchWithTimeout("/api/benchmark/real", {}, 8000);
       if (!rRes.ok) {
         realPill.textContent = `IDD-AW unavailable (HTTP ${rRes.status})`;
+        renderTableEmptyState(realTbody, 6, `Real IDD-AW benchmark unavailable (HTTP ${rRes.status}).`);
       } else {
         const rData = await rRes.json();
         const ov = rData && rData.overall_summary;
@@ -1884,10 +2015,13 @@ async function loadBenchmarks() {
             return tr;
           });
           realTbody.replaceChildren(...rRows);
+        } else {
+          renderTableEmptyState(realTbody, 6, "Real IDD-AW benchmark data invalid.");
         }
       }
     } catch {
       realPill.textContent = "IDD-AW offline";
+      renderTableEmptyState(realTbody, 6, "Offline: real IDD-AW metrics live in results/real_indian_benchmark.json.");
     }
   }
 }

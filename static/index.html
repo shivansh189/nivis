@@ -249,7 +249,12 @@
       </div>
 
       <div class="panel">
-        <div class="panel-head"><span>Prioritized Low-Cost Rural Infrastructure Fixes</span></div>
+        <div class="panel-head">
+          <span>Prioritized Low-Cost Rural Infrastructure Fixes</span>
+          <div class="panel-actions">
+            <input id="corridorSearchInput" class="corridor-search" type="search" placeholder="Filter corridor, district, or fix..." aria-label="Filter corridors" />
+          </div>
+        </div>
         <div class="table-wrap">
           <table id="corridorTable">
             <thead>
@@ -296,19 +301,19 @@
         <div class="split-grid" style="margin-top:12px;">
           <figure class="video-card" style="margin:0;">
             <div class="video-card-head"><span>Real Indian Night (IDD-AW val/106)</span></div>
-            <img src="/assets/real_proof_frames/proof_night.png" alt="Real Indian Night IDD-AW Proof" class="responsive-img" />
+            <img src="/assets/real_proof_frames/proof_night.png" alt="Real Indian Night IDD-AW Proof" width="972" height="354" loading="lazy" decoding="async" class="responsive-img" />
           </figure>
           <figure class="video-card" style="margin:0;">
             <div class="video-card-head"><span>Real Indian Rain (IDD-AW val/41)</span></div>
-            <img src="/assets/real_proof_frames/proof_rain.png" alt="Real Indian Rain IDD-AW Proof" class="responsive-img" />
+            <img src="/assets/real_proof_frames/proof_rain.png" alt="Real Indian Rain IDD-AW Proof" width="972" height="354" loading="lazy" decoding="async" class="responsive-img" />
           </figure>
           <figure class="video-card" style="margin:0;">
             <div class="video-card-head"><span>Real Indian Dusk (IDD-AW val/149)</span></div>
-            <img src="/assets/real_proof_frames/proof_dusk.png" alt="Real Indian Dusk IDD-AW Proof" class="responsive-img" />
+            <img src="/assets/real_proof_frames/proof_dusk.png" alt="Real Indian Dusk IDD-AW Proof" width="972" height="354" loading="lazy" decoding="async" class="responsive-img" />
           </figure>
           <figure class="video-card" style="margin:0;">
             <div class="video-card-head"><span>Real Indian Daytime Failure Case (IDD-AW val/91)</span></div>
-            <img src="/assets/real_proof_frames/proof_daytime.png" alt="Real Indian Daytime IDD-AW Honest Failure Proof" class="responsive-img" />
+            <img src="/assets/real_proof_frames/proof_daytime.png" alt="Real Indian Daytime IDD-AW Honest Failure Proof" width="972" height="354" loading="lazy" decoding="async" class="responsive-img" />
           </figure>
         </div>
       </div>
@@ -321,7 +326,7 @@
         <p class="panel-note">
           Deterministic Python outputs from <code>scripts/benchmark_failures.py</code> (<code>results/synthetic_stress_test.json</code>). Kept strictly separate from Tab 1's live JS engine: Scenario 1 reads <code>50.4 km/h</code> (HUD <code>50</code>, glare <code>0.060</code>) in Python vs. <code>~49.5 km/h</code> (HUD <code>45</code>, glare <code>~0.10</code>) in live JS due to renderer sampling differences.
         </p>
-        <img src="/assets/benchmark_charts.png" alt="NIVIS Controlled Synthetic Physics Stress-Test Charts" class="responsive-img" />
+        <img src="/assets/benchmark_charts.png" alt="NIVIS Controlled Synthetic Physics Stress-Test Charts" width="1932" height="756" loading="lazy" decoding="async" class="responsive-img" />
         <div class="table-wrap" style="margin-top:12px;">
           <table id="benchTable">
             <thead>
@@ -362,7 +367,7 @@
         <p class="panel-note note-warn">
           <strong>Honest Physical &amp; Platform Notes:</strong> (1) Carbon-black targets (rubber tires, wet asphalt) remain low-reflectance at 850 nm; older Halogen trucks still emit ~46% relative IR. (2) Because 850 nm lies in the human retinal hazard band (no blink reflex), the external emitter requires <strong>IEC 62471 Class 1</strong> beam-divergence and power capping. (3) Browser <code>getUserMedia</code> supports USB-C UVC cameras on desktop and Android 14+ Camera2-UVC devices; older Android Go phones require a lightweight native Android <code>libuvc</code> bridge.
         </p>
-        <img src="/assets/nir_pod_schematic.svg" alt="NIVIS Tier-2 850nm NIR Spectral-Split Schematic" class="responsive-img" />
+        <img src="/assets/nir_pod_schematic.svg" alt="NIVIS Tier-2 850nm NIR Spectral-Split Schematic" width="920" height="435" loading="lazy" decoding="async" class="responsive-img" />
         <div class="table-wrap" style="margin-top:12px;">
           <table>
             <thead>
