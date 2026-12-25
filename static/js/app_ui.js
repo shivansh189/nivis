@@ -169,6 +169,61 @@ const horizonSlider = document.getElementById("horizonSlider");
 const horizonLabel = document.getElementById("horizonLabel");
 const cameraSelect = document.getElementById("cameraSelect");
 const gpsConsentCheckbox = document.getElementById("gpsConsentCheckbox");
+const sourceModePill = document.getElementById("sourceModePill");
+const assessPill = document.getElementById("assessPill");
+const splitGrid = document.getElementById("splitGrid");
+const logPreviewMeta = document.getElementById("logPreviewMeta");
+const rulerVisBar = document.getElementById("rulerVisBar");
+const rulerGapBar = document.getElementById("rulerGapBar");
+const rulerStopTick = document.getElementById("rulerStopTick");
+const rulerStatusText = document.getElementById("rulerStatusText");
+const rulerScaleMax = document.getElementById("rulerScaleMax");
+
+function updateSourceAndLogMeta() {
+  if (sourceModePill) {
+    if (inputMode === "camera") {
+      sourceModePill.textContent = "LIVE CAMERA · UNVERIFIED";
+      sourceModePill.className = "pill warn";
+    } else if (inputMode === "video") {
+      sourceModePill.textContent = "UPLOADED VIDEO · UNVERIFIED";
+      sourceModePill.className = "pill warn";
+    } else {
+      sourceModePill.textContent = "SIMULATED DEMO";
+      sourceModePill.className = "pill prov-demo";
+    }
+  }
+  if (logPreviewMeta) {
+    const hasConsent = Boolean(gpsConsentCheckbox?.checked);
+    const hasFix = gpsState.lastFixMs !== null && Number.isFinite(gpsState.lat) && Number.isFinite(gpsState.lon);
+    if (inputMode === "camera" && hasConsent && hasFix) {
+      logPreviewMeta.textContent = "Pending payload: live camera session log with client GPS coarsened to ~110 m grid (unverified, not anonymous).";
+    } else if (inputMode === "camera" && hasConsent) {
+      logPreviewMeta.textContent = "Pending payload: live camera session log (awaiting GPS fix; uses demo fallback Khurda coords until fix arrives).";
+    } else if (inputMode === "video") {
+      logPreviewMeta.textContent = "Pending payload: uploaded video session log using demo fallback coordinates (Khurda, Odisha).";
+    } else if (inputMode === "camera") {
+      logPreviewMeta.textContent = "Pending payload: live camera session log without GPS consent — uses demo fallback coordinates (Khurda, Odisha).";
+    } else {
+      logPreviewMeta.textContent = "Pending payload: simulated scenario using demo fallback coordinates (Khurda, Odisha).";
+    }
+  }
+}
+
+function setPreviewView(mode) {
+  if (!splitGrid) return;
+  const safeMode = mode === "processed" || mode === "raw" ? mode : "split";
+  splitGrid.classList.remove("view-processed", "view-raw", "view-split");
+  splitGrid.classList.add(`view-${safeMode}`);
+  document.querySelectorAll(".seg-btn[data-view]").forEach((b) => {
+    b.classList.toggle("active", b.dataset.view === safeMode);
+  });
+}
+
+document.querySelectorAll(".seg-btn[data-view]").forEach((btn) => {
+  btn.addEventListener("click", () => setPreviewView(btn.dataset.view));
+});
+setPreviewView(window.innerWidth <= 780 ? "processed" : "split");
+updateSourceAndLogMeta();
 
 const SCENARIO_META = {
   led_glare_backlit_cattle: { weather: "dry", lamp: "white_led", regime: "night_glare", defaultSpeed: 78, postedLimit: 80 },
@@ -261,6 +316,7 @@ document.getElementById("btnSim").addEventListener("click", () => {
   hysteresis.reset();
   document.getElementById("btnSim").classList.add("active-toggle");
   document.getElementById("btnCamera").classList.remove("active-toggle");
+  updateSourceAndLogMeta();
 });
 
 // Live Phone Rear Camera / USB-C UVC Camera
@@ -288,6 +344,7 @@ async function startCamera(deviceId = null) {
     hysteresis.reset();
     document.getElementById("btnCamera").classList.add("active-toggle");
     document.getElementById("btnSim").classList.remove("active-toggle");
+    updateSourceAndLogMeta();
 
     const devices = await navigator.mediaDevices.enumerateDevices();
     if (reqId !== cameraStartSeq) return;
@@ -316,6 +373,7 @@ async function startCamera(deviceId = null) {
           gpsState.lon = pos.coords.longitude;
           gpsState.accuracyM = pos.coords.accuracy;
           gpsState.lastFixMs = Date.now();
+          updateSourceAndLogMeta();
           if (pos.coords.speed !== null && pos.coords.speed >= 0) {
             const kmh = Math.min(100, Math.round(pos.coords.speed * 3.6));
             gpsState.speedKmh = kmh;
@@ -333,6 +391,7 @@ async function startCamera(deviceId = null) {
     inputMode = "sim";
     document.getElementById("btnSim").classList.add("active-toggle");
     document.getElementById("btnCamera").classList.remove("active-toggle");
+    updateSourceAndLogMeta();
     alert("Camera unavailable (note: mobile browsers require localhost via adb reverse or HTTPS). Use Controlled Scenarios or Upload .MP4.");
   }
 }
@@ -361,6 +420,7 @@ document.getElementById("videoUpload").addEventListener("change", async (e) => {
   hysteresis.reset();
   document.getElementById("btnSim").classList.remove("active-toggle");
   document.getElementById("btnCamera").classList.remove("active-toggle");
+  updateSourceAndLogMeta();
 });
 
 function stopMedia() {
@@ -376,6 +436,7 @@ function stopMedia() {
   gpsState.accuracyM = null;
   gpsState.lastFixMs = null;
   speedLabel.textContent = `${speedSlider.value} km/h`;
+  updateSourceAndLogMeta();
 
   if (liveStream) {
     liveStream.getTracks().forEach((t) => t.stop());
@@ -439,6 +500,7 @@ if (gpsConsentCheckbox) {
         setLogBtnStatus("GPS consent revoked - log cancelled");
       }
     }
+    updateSourceAndLogMeta();
   });
 }
 
@@ -730,11 +792,11 @@ function tick() {
 
   if (out.viram.detected) {
     const ttcTxt = out.viram.ttcSec ? ` TTC ${out.viram.ttcSec}s` : "";
-    drawBox(viramCtx, out.viram.bbox, "#10b981", `HAZARD ~${out.viram.distanceM}m${ttcTxt}`);
+    drawBox(viramCtx, out.viram.bbox, "#84B89B", `HAZARD ~${out.viram.distanceM}m${ttcTxt}`);
     document.getElementById("viramStatus").textContent = `LOCKED ~${out.viram.distanceM}m`;
     document.getElementById("viramStatus").className = "pill safe";
     document.getElementById("kpiObs").textContent = `HAZARD ~${out.viram.distanceM}m`;
-    document.getElementById("kpiObs").style.color = "#ef4444";
+    document.getElementById("kpiObs").style.color = "#E05246";
     document.getElementById("kpiTtc").textContent = out.viram.ttcSec ? `Looming TTC: ${out.viram.ttcSec}s` : `Mode: ${out.viram.modeUsed}`;
   } else {
     document.getElementById("viramStatus").textContent = out.unassessable
@@ -747,37 +809,79 @@ function tick() {
     document.getElementById("viramStatus").className =
       out.unassessable || physics.visionStatus === "DEGRADED_BLACKOUT" ? "pill danger" : "pill safe";
     document.getElementById("kpiObs").textContent = out.unassessable ? "UNASSESSABLE" : (physics.visionStatus === "DEGRADED_BLACKOUT" ? "DEGRADED" : "Clear");
-    document.getElementById("kpiObs").style.color = out.unassessable ? "#ef4444" : (physics.visionStatus === "DEGRADED_BLACKOUT" ? "#f59e0b" : "#34d399");
+    document.getElementById("kpiObs").style.color = out.unassessable ? "#E05246" : (physics.visionStatus === "DEGRADED_BLACKOUT" ? "#D2C77A" : "#84B89B");
     document.getElementById("kpiTtc").textContent = `Mode: ${out.viram.modeUsed}`;
   }
 
-  // Update KPI Cards & Banner
+  // Update KPI Cards, Assessability Pill, Scale Ruler & Banner
   const banner = document.getElementById("advisoryBanner");
   const bannerClass = physics.riskLevel === "UNASSESSABLE" ? "GLARE_BLACKOUT" : physics.riskLevel;
   banner.className = `advisory-banner ${bannerClass}`;
   document.getElementById("advisoryText").textContent = physics.advisory;
   document.getElementById("visionModePill").textContent = `${out.viram.modeUsed} | ${physics.visionStatus}`;
 
+  if (assessPill) {
+    if (physics.riskLevel === "UNASSESSABLE") {
+      assessPill.textContent = "UNASSESSABLE";
+      assessPill.className = "pill danger";
+    } else {
+      assessPill.textContent = "ASSESSABLE";
+      assessPill.className = "pill safe";
+    }
+  }
+
   if (physics.riskLevel === "UNASSESSABLE") {
     document.getElementById("kpiOhi").textContent = "N/A";
-    document.getElementById("kpiOhi").style.color = "#ef4444";
+    document.getElementById("kpiOhi").style.color = "#E05246";
     document.getElementById("kpiVsafe").textContent = "UNASSESSABLE";
+    document.getElementById("kpiVsafe").style.color = "#F5D5D0";
     document.getElementById("kpiClampSub").textContent = "Speed estimate suppressed";
     document.getElementById("kpiDvis").textContent = "N/A";
+    document.getElementById("kpiDvis").style.color = "#F5D5D0";
     document.getElementById("kpiDstop").textContent = "N/A";
     document.getElementById("kpiGapSub").textContent = out.unassessableReason || "Fail-safe active";
+    if (rulerVisBar && rulerGapBar && rulerStopTick && rulerStatusText && rulerScaleMax) {
+      rulerVisBar.style.width = "0%";
+      rulerGapBar.style.left = "0%";
+      rulerGapBar.style.width = "0%";
+      rulerStopTick.style.left = "0%";
+      rulerStatusText.textContent = "Suppressed — UNASSESSABLE";
+      rulerStatusText.className = "ruler-meta suppressed";
+      rulerScaleMax.textContent = "—";
+    }
   } else {
     document.getElementById("kpiOhi").textContent = `${physics.ohi.toFixed(2)}x`;
-    document.getElementById("kpiOhi").style.color = physics.ohi > 1.15 ? "#ef4444" : physics.ohi > 0.95 ? "#f59e0b" : "#10b981";
+    document.getElementById("kpiOhi").style.color = physics.ohi > 1.15 ? "#E05246" : physics.ohi > 0.95 ? "#D2C77A" : "#84B89B";
     document.getElementById("kpiHystSub").textContent = hystState.warningActive ? "Alert State: LATCHED" : "Alert State: Clear (<0.95x)";
     document.getElementById("kpiVsafe").textContent = `${physics.hudAdvisoryKmh} km/h`;
+    document.getElementById("kpiVsafe").style.color = physics.ohi > 1.15 ? "#F5D5D0" : physics.ohi > 0.95 ? "#E8DF9B" : "#E7E3D7";
     document.getElementById("kpiClampSub").textContent = physics.clampedByPosted
-      ? `Clamped to V_posted (${postedLimit}) | V_vis ${physics.vVisKmh}`
-      : `Exact V_adv: ${physics.vSafeKmh} | V_posted ${postedLimit}`;
+      ? `Driven ${speedKmh} · Clamped to V_posted ${postedLimit} (V_vis ${physics.vVisKmh})`
+      : `Driven ${speedKmh} · Posted ${postedLimit} · Exact ${physics.vSafeKmh}`;
     document.getElementById("kpiDvis").textContent = `${physics.dVis} m`;
+    document.getElementById("kpiDvis").style.color = "#E7E3D7";
     document.getElementById("kpiGlareSub").textContent = `Smoothed Glare: ${(out.glareIndex * 100).toFixed(0)}% (raw ${(out.rawGlareIndex * 100).toFixed(0)}%)`;
     document.getElementById("kpiDstop").textContent = `${physics.dStop} m`;
     document.getElementById("kpiGapSub").textContent = `Blind Gap: ${physics.blindGapM} m`;
+    if (rulerVisBar && rulerGapBar && rulerStopTick && rulerStatusText && rulerScaleMax) {
+      const scaleMax = Math.max(100, Math.ceil(Math.max(physics.dVis, physics.dStop) / 20) * 20);
+      const visPct = Math.min(100, (physics.dVis / scaleMax) * 100);
+      const stopPct = Math.min(100, (physics.dStop / scaleMax) * 100);
+      rulerVisBar.style.width = `${visPct.toFixed(1)}%`;
+      if (physics.dStop > physics.dVis) {
+        rulerGapBar.style.left = `${visPct.toFixed(1)}%`;
+        rulerGapBar.style.width = `${Math.max(0, stopPct - visPct).toFixed(1)}%`;
+        rulerStatusText.textContent = `INSUFFICIENT: blind gap ${physics.blindGapM} m`;
+        rulerStatusText.className = "ruler-meta deficit";
+      } else {
+        rulerGapBar.style.left = "0%";
+        rulerGapBar.style.width = "0%";
+        rulerStatusText.textContent = `Margin: +${(physics.dVis - physics.dStop).toFixed(1)} m visible`;
+        rulerStatusText.className = "ruler-meta ok";
+      }
+      rulerStopTick.style.left = `calc(${stopPct.toFixed(1)}% - 1px)`;
+      rulerScaleMax.textContent = `${scaleMax} m`;
+    }
   }
 
   document.getElementById("kpiMs").textContent = `${out.processingMs} ms`;
@@ -878,12 +982,12 @@ function renderOfflineCorridorSvg(corridors) {
   const nodes = [];
   const defs = makeSvgEl("defs");
   const pattern = makeSvgEl("pattern", { id: "grid", width: 40, height: 40, patternUnits: "userSpaceOnUse" });
-  pattern.appendChild(makeSvgEl("path", { d: "M 40 0 L 0 0 0 40", fill: "none", stroke: "#162238", "stroke-width": 1 }));
+  pattern.appendChild(makeSvgEl("path", { d: "M 40 0 L 0 0 0 40", fill: "none", stroke: "#1E2E2B", "stroke-width": 1 }));
   defs.appendChild(pattern);
   nodes.push(defs);
 
   nodes.push(makeSvgEl("rect", { width: 820, height: 340, fill: "url(#grid)" }));
-  const headerText = makeSvgEl("text", { x: 16, y: 22, fill: "#64748b", "font-size": 11, "font-family": "monospace" });
+  const headerText = makeSvgEl("text", { x: 16, y: 22, fill: "#85928C", "font-size": 11, "font-family": "monospace" });
   headerText.textContent = "ODISHA CORRIDOR PROJECTION (19.35N-20.75N, 84.95E-86.15E) | OFFLINE VECTOR LAYER";
   nodes.push(headerText);
 
@@ -902,10 +1006,10 @@ function renderOfflineCorridorSvg(corridors) {
       makeSvgEl("polyline", {
         points: nh16Pts,
         fill: "none",
-        stroke: "#38bdf8",
-        "stroke-width": 4,
+        stroke: "#84B89B",
+        "stroke-width": 3,
         "stroke-dasharray": "8 4",
-        opacity: 0.75,
+        opacity: 0.85,
       })
     );
   }
@@ -916,14 +1020,20 @@ function renderOfflineCorridorSvg(corridors) {
   const atg = corridors.find((c) => c.id === "OD-MDR-ATG-05");
   if (khd && prk && Number.isFinite(khd.lat) && Number.isFinite(khd.lon) && Number.isFinite(prk.lat) && Number.isFinite(prk.lon)) {
     const a = proj(khd.lat, khd.lon), b = proj(prk.lat, prk.lon);
-    nodes.push(makeSvgEl("line", { x1: a.x, y1: a.y, x2: b.x, y2: b.y, stroke: "#f59e0b", "stroke-width": 2.5, "stroke-dasharray": "4 4", opacity: 0.7 }));
+    nodes.push(makeSvgEl("line", { x1: a.x, y1: a.y, x2: b.x, y2: b.y, stroke: "#C17B55", "stroke-width": 2, "stroke-dasharray": "4 4", opacity: 0.85 }));
   }
   if (khd && atg && Number.isFinite(khd.lat) && Number.isFinite(khd.lon) && Number.isFinite(atg.lat) && Number.isFinite(atg.lon)) {
     const a = proj(khd.lat, khd.lon), b = proj(atg.lat, atg.lon);
-    nodes.push(makeSvgEl("line", { x1: a.x, y1: a.y, x2: b.x, y2: b.y, stroke: "#f59e0b", "stroke-width": 2.5, "stroke-dasharray": "4 4", opacity: 0.7 }));
+    nodes.push(makeSvgEl("line", { x1: a.x, y1: a.y, x2: b.x, y2: b.y, stroke: "#C17B55", "stroke-width": 2, "stroke-dasharray": "4 4", opacity: 0.85 }));
   }
 
+  const svgMinX = 10, svgMaxX = 810, svgMinY = 34, svgMaxY = 312;
+  const labelH = 14, labelPadX = 4, labelPadY = 2;
+  const boxesOverlap = (a, b) => a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0;
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+
   let outOfBoundsCount = 0;
+  const inBounds = [];
   corridors.forEach((c) => {
     if (!Number.isFinite(c.lat) || !Number.isFinite(c.lon)) return;
     if (c.lat < minLat || c.lat > maxLat || c.lon < minLon || c.lon > maxLon) {
@@ -931,20 +1041,162 @@ function renderOfflineCorridorSvg(corridors) {
       return;
     }
     const p = proj(c.lat, c.lon);
-    const col = c.severity === "CRITICAL" ? "#ef4444" : c.severity === "HIGH" ? "#f59e0b" : "#38bdf8";
+    const col = c.severity === "CRITICAL" ? "#E05246" : c.severity === "HIGH" ? "#D2C77A" : "#84B89B";
     const ohiTxt = Number.isFinite(c.peak_ohi) ? `${c.peak_ohi}x` : "N/A";
-    const g = makeSvgEl("g", { class: "offline-pt", style: "cursor:pointer;" });
-    g.appendChild(makeSvgEl("circle", { cx: p.x, cy: p.y, r: 11, fill: col, "fill-opacity": 0.88, stroke: "#ffffff", "stroke-width": 2 }));
-    const label = makeSvgEl("text", { x: p.x + 15, y: p.y + 4, fill: "#e2e8f0", "font-size": 11, "font-family": "sans-serif", "font-weight": 600 });
-    label.textContent = `${c.id ?? "LOG"} (OHI ${ohiTxt})`;
-    g.appendChild(label);
-    g.addEventListener("click", () => {
+    const text = `${c.id ?? "LOG"} (OHI ${ohiTxt})`;
+    const labelW = Math.ceil(text.length * 6.9) + 6;
+    inBounds.push({ c, p, col, text, labelW });
+  });
+
+  // Deterministic placement order independent of live-log arrival order
+  const sorted = [...inBounds].sort(
+    (a, b) => a.p.y - b.p.y || a.p.x - b.p.x || String(a.c.id ?? "").localeCompare(String(b.c.id ?? ""))
+  );
+  const markerBoxes = inBounds.map(({ p }) => ({ x0: p.x - 11, y0: p.y - 11, x1: p.x + 11, y1: p.y + 11 }));
+  const placedLabels = [];
+  const placements = new Map();
+
+  sorted.forEach((item) => {
+    const { p, labelW } = item;
+    const preferRight = p.x < 440;
+    const makeCandidate = (anchorX, baselineY, anchor) => {
+      const rawX0 = anchor === "end" ? anchorX - labelW : anchor === "middle" ? anchorX - labelW / 2 : anchorX;
+      const x0 = clamp(rawX0, svgMinX, svgMaxX - labelW);
+      const y0 = clamp(baselineY - 10, svgMinY, svgMaxY - labelH);
+      const rect = { x0, y0, x1: x0 + labelW, y1: y0 + labelH };
+      const padRect = { x0: x0 - labelPadX, y0: y0 - labelPadY, x1: x0 + labelW + labelPadX, y1: y0 + labelH + labelPadY };
+      const textX = anchor === "end" ? x0 + labelW : anchor === "middle" ? x0 + labelW / 2 : x0;
+      const textY = y0 + 10;
+      const hitsLabel = placedLabels.some((b) => boxesOverlap(padRect, b));
+      const hitsMarker = markerBoxes.some((b) => boxesOverlap(rect, b));
+      const dist = Math.hypot((x0 + labelW / 2) - p.x, (y0 + labelH / 2) - p.y);
+      return { x0, y0, textX, textY, anchor, rect, padRect, hitsLabel, hitsMarker, dist };
+    };
+
+    const sides = preferRight ? ["start", "end"] : ["end", "start"];
+    const fanOffsets = [0, -18, 18, -36, 36, -54, 54, -72, 72, -90, 90, -108, 108, -126, 126];
+    let chosen = null;
+    let fallbackNoLabelHit = null;
+
+    // 1. Direct orthogonal & fan slots around the marker
+    for (const dy of fanOffsets) {
+      for (const anchor of sides) {
+        const ax = anchor === "end" ? p.x - 16 : p.x + 15;
+        const cand = makeCandidate(ax, p.y + 4 + dy, anchor);
+        if (!cand.hitsLabel && !cand.hitsMarker) {
+          chosen = cand;
+          break;
+        }
+        if (!cand.hitsLabel && !fallbackNoLabelHit) {
+          fallbackNoLabelHit = cand;
+        }
+      }
+      if (chosen) break;
+    }
+
+    // 2. Centered above/below marker if tight horizontally
+    if (!chosen) {
+      for (const dy of [-18, 22, -36, 40]) {
+        const cand = makeCandidate(p.x, p.y + dy, "middle");
+        if (!cand.hitsLabel && !cand.hitsMarker) {
+          chosen = cand;
+          break;
+        }
+        if (!cand.hitsLabel && !fallbackNoLabelHit) {
+          fallbackNoLabelHit = cand;
+        }
+      }
+    }
+
+    // 3. Deterministic grid fallback for dense co-located stacks (e.g. many Khurda fallback logs)
+    if (!chosen && !fallbackNoLabelHit) {
+      for (let gy = svgMinY + 10; gy <= svgMaxY - 4; gy += 18) {
+        for (let gx = svgMinX; gx <= svgMaxX - labelW; gx += 40) {
+          const cand = makeCandidate(gx, gy, "start");
+          if (!cand.hitsLabel) {
+            fallbackNoLabelHit = cand;
+            if (!cand.hitsMarker) {
+              chosen = cand;
+              break;
+            }
+          }
+        }
+        if (chosen) break;
+      }
+    }
+
+    const finalPos = chosen || fallbackNoLabelHit || makeCandidate(p.x + 15, p.y + 4, "start");
+    placedLabels.push(finalPos.rect);
+    placements.set(item, finalPos);
+  });
+
+  // Render leader lines & marker circles at truthful geographic coordinates first
+  const leaderLayer = [];
+  const markerLayer = [];
+  const labelLayer = [];
+
+  sorted.forEach((item) => {
+    const { c, p, col, text } = item;
+    const pos = placements.get(item);
+    const displaced = Math.abs(pos.y0 + labelH / 2 - p.y) > 10 || (pos.x0 - p.x > 18) || (p.x - (pos.x0 + item.labelW) > 18);
+    const onSelect = () => {
       const badge = formatProvenanceBadge(c);
       const coordLabel = formatCoordProvenance(c);
       infoEl.textContent = `[${badge.text} | ${coordLabel}] ${c.name ?? "Unnamed"} | Peak OHI ${formatMetric(c.peak_ohi, "x")} (Est. D_vis ${formatMetric(c.measured_d_vis_m, "m")} @ ${formatMetric(c.avg_night_speed_kmh, " km/h")}) | Fix: ${c.recommended_fix ?? "N/A"} (${formatCostInr(c.est_fix_cost_inr)})`;
+    };
+
+    if (displaced) {
+      const attachX = clamp(p.x, pos.rect.x0, pos.rect.x1);
+      const attachY = clamp(p.y, pos.rect.y0, pos.rect.y1);
+      leaderLayer.push(
+        makeSvgEl("line", {
+          x1: p.x,
+          y1: p.y,
+          x2: attachX,
+          y2: attachY,
+          stroke: "#85928C",
+          "stroke-width": 1,
+          "stroke-dasharray": "2 2",
+          opacity: 0.9,
+        })
+      );
+    }
+
+    const mg = makeSvgEl("g", { class: "offline-pt", style: "cursor:pointer;" });
+    mg.appendChild(makeSvgEl("circle", { cx: p.x, cy: p.y, r: 9, fill: col, stroke: "#E7E3D7", "stroke-width": 1.8 }));
+    mg.addEventListener("click", onSelect);
+    markerLayer.push(mg);
+
+    const lg = makeSvgEl("g", { class: "offline-label", style: "cursor:pointer;" });
+    lg.appendChild(
+      makeSvgEl("rect", {
+        x: pos.rect.x0 - 2,
+        y: pos.rect.y0 - 1,
+        width: item.labelW + 4,
+        height: labelH + 2,
+        rx: 1,
+        fill: "#0B1313",
+        "fill-opacity": 0.9,
+        stroke: displaced ? "#465B57" : "none",
+        "stroke-width": displaced ? 0.75 : 0,
+      })
+    );
+    const label = makeSvgEl("text", {
+      x: pos.textX,
+      y: pos.textY,
+      "text-anchor": pos.anchor,
+      fill: "#E7E3D7",
+      "font-size": 11,
+      "font-family": "monospace",
+      "font-weight": 700,
     });
-    nodes.push(g);
+    label.textContent = text;
+    lg.appendChild(label);
+    lg.addEventListener("click", onSelect);
+    labelLayer.push(lg);
   });
+
+  nodes.push(...leaderLayer, ...markerLayer, ...labelLayer);
 
   if (outOfBoundsCount > 0) {
     const oobNote = makeSvgEl("text", { x: 16, y: 328, fill: "#fbbf24", "font-size": 11, "font-family": "monospace" });
