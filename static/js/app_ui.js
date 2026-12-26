@@ -118,8 +118,8 @@ const AUDIO_FILES = {
 };
 const SPEECH_FALLBACK_TEXT = {
   caution: "Caution. Visibility reduced.",
-  slow_50: "Slow down to fifty.",
-  slow_30: "Severe glare or rain. Slow down to thirty.",
+  slow_50: "Reduced visibility. Slow down.",
+  slow_30: "Hazard ahead. Slow down.",
   glare_unassessable: "Sensor unassessable. Drive cautiously.",
 };
 
@@ -292,6 +292,14 @@ const rulerStatusText = document.getElementById("rulerStatusText");
 const rulerScaleMax = document.getElementById("rulerScaleMax");
 
 function updateSourceAndLogMeta() {
+  const live = inputMode === "camera";
+  speedSlider.disabled = live;
+  scenarioSelect.disabled = live;
+  tierSelect.disabled = live;
+  if (live) {
+    tierSelect.value = "tier1_phone_rgb";
+    document.getElementById("nivisTitle").textContent = "NIVIS Tier-1 Enhanced";
+  }
   if (sourceModePill) {
     if (inputMode === "camera") {
       sourceModePill.textContent = "LIVE CAMERA · UNVERIFIED";
@@ -324,7 +332,7 @@ function updateSourceAndLogMeta() {
     if (inputMode === "camera" && hasConsent && hasFix) {
       logPreviewMeta.textContent = "Pending payload: live camera session log with client GPS coarsened to ~110 m grid (unverified, not anonymous).";
     } else if (inputMode === "camera" && hasConsent) {
-      logPreviewMeta.textContent = "Pending payload: live camera session log (awaiting GPS fix; uses demo fallback Khurda coords until fix arrives).";
+      logPreviewMeta.textContent = "Waiting for a valid GPS speed before logging.";
     } else if (inputMode === "video") {
       logPreviewMeta.textContent = "Pending payload: uploaded video session log using demo fallback coordinates (Khurda, Odisha).";
     } else if (inputMode === "camera") {
@@ -648,7 +656,7 @@ function onDeviceMotion(ev) {
   const hasLinear = Boolean(lin && Number.isFinite(lin.z));
   const src = hasLinear ? lin : inc;
   if (!src || !Number.isFinite(src.z)) return;
-  const activeSpd = inputMode === "camera" && gpsState.speedKmh !== null ? gpsState.speedKmh : Number(speedSlider.value);
+  const activeSpd = inputMode === "camera" ? gpsState.speedKmh : Number(speedSlider.value);
   const st = imuTracker.ingestMotion({
     az: src.z,
     ax: src.x || 0,
@@ -938,6 +946,23 @@ document.getElementById("btnSim").addEventListener("click", () => {
 });
 
 // Live Phone Rear Camera / USB-C UVC Camera
+function updateCameraFix(pos) {
+  const coords = pos?.coords;
+  const speed = coords?.speed;
+  gpsState = {
+    lat: coords?.latitude ?? null,
+    lon: coords?.longitude ?? null,
+    accuracyM: coords?.accuracy ?? null,
+    lastFixMs: Number.isFinite(pos?.timestamp) ? pos.timestamp : null,
+    speedKmh: Number.isFinite(speed) && speed >= 0 ? Math.round(speed * 36) / 10 : null,
+  };
+  // Never pair a new position with the preceding frame's speed and OHI.
+  latestMetrics = null;
+  forcePhysicsRefresh = true;
+  updateSourceAndLogMeta();
+  if (!document.hidden) scheduleNextTick(0);
+}
+
 async function startCamera(deviceId = null) {
   stopMedia();
   const reqId = cameraStartSeq;
@@ -958,6 +983,7 @@ async function startCamera(deviceId = null) {
     await hiddenVideo.play();
     if (reqId !== cameraStartSeq) return;
     inputMode = "camera";
+    speedLabel.textContent = "Waiting for GPS speed";
     lastProcessedVideoTime = -1;
     lastProcessedVideoKey = "";
     lastProcessedVideoSeq = -1;
@@ -997,19 +1023,11 @@ async function startCamera(deviceId = null) {
       geoWatchId = navigator.geolocation.watchPosition(
         (pos) => {
           if (watchToken !== geoWatchSeq || geoWatchId === null) return;
-          gpsState.lat = pos.coords.latitude;
-          gpsState.lon = pos.coords.longitude;
-          gpsState.accuracyM = pos.coords.accuracy;
-          gpsState.lastFixMs = Date.now();
-          updateSourceAndLogMeta();
-          if (pos.coords.speed !== null && pos.coords.speed >= 0) {
-            const kmh = Math.min(100, Math.round(pos.coords.speed * 3.6));
-            gpsState.speedKmh = kmh;
-            speedSlider.value = kmh;
-            speedLabel.textContent = `${kmh} km/h (GPS +/-${Math.round(pos.coords.accuracy)}m)`;
-          }
+          updateCameraFix(pos);
         },
-        () => {},
+        () => {
+          if (watchToken === geoWatchSeq && geoWatchId !== null) updateCameraFix(null);
+        },
         { enableHighAccuracy: true, maximumAge: 1000 }
       );
     }
@@ -1274,7 +1292,7 @@ function fetchWithTimeout(url, opts = {}, timeoutMs = 8000) {
       externalSignal.addEventListener("abort", onExternalAbort, { once: true });
     }
   }
-  const timerId = setTimeout(() => timerController.abort(), timeoutMs);
+  const timerId = setTimeout(() => timerController.abort(new Error("Request timed out")), timeoutMs);
   return fetch(url, { ...opts, signal: timerController.signal }).finally(() => {
     clearTimeout(timerId);
     if (externalSignal && typeof externalSignal.removeEventListener === "function") {
@@ -1331,31 +1349,27 @@ function revokeGpsLogOnServer(idempotencyKey) {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ idempotency_key: idempotencyKey }),
-  }, 6000).catch(() => {});
+  }, 6000).then(response => {
+    if (!response.ok) throw new Error("Revoke failed");
+  }).catch(() => showToast("Server removal could not be confirmed.", "danger"));
 }
 
 if (gpsConsentCheckbox) {
   gpsConsentCheckbox.addEventListener("change", () => {
     if (!gpsConsentCheckbox.checked) {
-      let revoked = false;
+      const keys = new Set([activeLogPayload, pendingLogPayload, ...failedLogQueue]
+        .filter(isGpsBearingPayload).map(p => p.idempotency_key));
       if (isGpsBearingPayload(activeLogPayload)) {
-        const keyToRevoke = activeLogPayload.idempotency_key;
         if (activeLogAbortController) {
           activeLogAbortController.abort();
         }
-        revokeGpsLogOnServer(keyToRevoke);
-        revoked = true;
       }
       if (isGpsBearingPayload(pendingLogPayload)) {
         pendingLogPayload = null;
-        revoked = true;
       }
-      const prevDlqLen = failedLogQueue.length;
       purgeGpsFromDeadLetterQueue();
-      if (failedLogQueue.length !== prevDlqLen) {
-        revoked = true;
-      }
-      if (revoked) {
+      for (const key of keys) revokeGpsLogOnServer(key);
+      if (keys.size) {
         setLogBtnStatus("GPS consent revoked - log cancelled");
       }
     }
@@ -1368,17 +1382,19 @@ document.getElementById("btnLogSanjaya").addEventListener("click", async () => {
   const btn = document.getElementById("btnLogSanjaya");
   if (isLoggingSanjaya) return;
 
-  if (isGpsBearingPayload(pendingLogPayload) && !gpsConsentCheckbox?.checked) {
+  let payload = pendingLogPayload || failedLogQueue[0];
+  if (isGpsBearingPayload(payload) && !gpsConsentCheckbox?.checked) {
     pendingLogPayload = null;
+    purgeGpsFromDeadLetterQueue();
     setLogBtnStatus("Consent revoked - log cleared");
     return;
   }
 
-  let payload = pendingLogPayload;
   if (!payload) {
     if (
       !latestMetrics ||
       latestMetrics.gen !== sessionGen ||
+      (inputMode === "camera" && (gpsState.lastFixMs === null || Date.now() - gpsState.lastFixMs > 3000)) ||
       latestMetrics.physics.riskLevel === "UNASSESSABLE" ||
       !Number.isFinite(latestMetrics.physics.dVis) ||
       !Number.isFinite(latestMetrics.physics.ohi)
@@ -1418,7 +1434,7 @@ document.getElementById("btnLogSanjaya").addEventListener("click", async () => {
       name: nearMissTag ? `Proactive Near-Miss: ${sc.slice(0, 28)}` : eventName,
       lat: shareLat,
       lon: shareLon,
-      speed_kmh: Number(speedSlider.value),
+      speed_kmh: latestMetrics.activeSpeedKmh,
       d_vis_m: latestMetrics.physics.dVis,
       ohi: latestMetrics.physics.ohi,
       road_roughness_index: +activeRoughness.toFixed(3),
@@ -1462,6 +1478,8 @@ document.getElementById("btnLogSanjaya").addEventListener("click", async () => {
       // Permanent validation/revocation/framing errors drop the retained payload; transient errors keep it for retry
       if (res.status === 400 || res.status === 409 || res.status === 413 || res.status === 501) {
         pendingLogPayload = null;
+        const idx = failedLogQueue.indexOf(payload);
+        if (idx >= 0) failedLogQueue.splice(idx, 1);
         const msg = res.status === 409 ? "GPS consent was revoked for this key." : `Observation rejected by server (HTTP ${res.status}).`;
         setFieldError("logErrorMsg", msg);
         setLogBtnStatus(res.status === 409 ? "GPS consent revoked - cancelled" : `Log rejected (${res.status})`);
@@ -1522,7 +1540,7 @@ document.getElementById("btnLogSanjaya").addEventListener("click", async () => {
       });
     }
   } catch (err) {
-    if (err && err.name === "AbortError") {
+    if (controller?.signal.aborted || (isGpsBearingPayload(payload) && !gpsConsentCheckbox?.checked)) {
       pendingLogPayload = null;
       setLogBtnStatus("GPS consent revoked - log cancelled");
     } else {
@@ -1776,7 +1794,7 @@ function renderSafetyReadouts({ out, physics, hystState, activeSpeedKmh, postedL
     kpiVsafe.style.color = "";
     document.getElementById("kpiClampSub").textContent = physics.clampedByPosted
       ? `Driven ${activeSpeedKmh} · Clamped to V_posted ${postedLimit} (V_vis ${physics.vVisKmh})`
-      : `Driven ${activeSpeedKmh} · Posted ${postedLimit} · Exact ${physics.vSafeKmh}`;
+      : `Driven ${activeSpeedKmh} · Posted ${postedLimit ?? "unknown"} · Advisory ${physics.vSafeKmh}`;
     kpiDvis.textContent = `${Math.round(physics.dVis)} m`;
     kpiDvis.className = "lk-val";
     kpiDvis.style.color = "";
@@ -1852,7 +1870,7 @@ function renderSafetyReadouts({ out, physics, hystState, activeSpeedKmh, postedL
   }
 
   // Night Cockpit HUD
-  document.getElementById("hudSpeed").textContent = `${activeSpeedKmh}`;
+  document.getElementById("hudSpeed").textContent = risk === "UNASSESSABLE" ? "—" : String(activeSpeedKmh);
   document.getElementById("hudSafe").textContent =
     physics.hudAdvisoryKmh !== null ? `SAFE ADVISORY: ${physics.hudAdvisoryKmh} KM/H` : "SENSOR UNASSESSABLE";
   document.getElementById("hudAlert").textContent =
@@ -1909,14 +1927,14 @@ function tick() {
 
     const scId = scenarioSelect.value;
     const meta = SCENARIO_META[scId] || SCENARIO_META.led_glare_backlit_cattle;
-    const tier = tierSelect.value;
+    const useLiveGpsCheck = inputMode === "camera";
+    const tier = useLiveGpsCheck ? "tier1_phone_rgb" : tierSelect.value;
     const speedKmh = Number(speedSlider.value);
     const vehicleClass = vehicleSelect.value;
     const horizonFrac = Number(horizonSlider.value) / 100.0;
-    const postedLimit = postedSelect.value === "auto" ? meta.postedLimit : Number(postedSelect.value);
-    const useLiveGpsCheck = inputMode === "camera" && gpsState.lastFixMs !== null;
-    const gpsAgeS = useLiveGpsCheck ? (Date.now() - gpsState.lastFixMs) / 1000.0 : null;
-    const activeSpeedKmh = useLiveGpsCheck && gpsState.speedKmh !== null ? gpsState.speedKmh : speedKmh;
+    const postedLimit = postedSelect.value === "auto" ? (useLiveGpsCheck ? null : meta.postedLimit) : Number(postedSelect.value);
+    const gpsAgeS = useLiveGpsCheck && gpsState.lastFixMs !== null ? (Date.now() - gpsState.lastFixMs) / 1000 : null;
+    const activeSpeedKmh = useLiveGpsCheck ? gpsState.speedKmh : speedKmh;
 
     const hasVideoCallback = typeof hiddenVideo.requestVideoFrameCallback === "function";
     let shouldRunVision = false;
@@ -2109,14 +2127,19 @@ function tick() {
     });
 
     // Closed-Loop 500 m Offline Blackspot Geofence (Pre-Glare Advance Shield)
-    const geoLat = simulatedGeofenceCoords ? simulatedGeofenceCoords.lat : (useLiveGpsCheck ? gpsState.lat : null);
-    const geoLon = simulatedGeofenceCoords ? simulatedGeofenceCoords.lon : (useLiveGpsCheck ? gpsState.lon : null);
+    const assessable = physics.riskLevel !== "UNASSESSABLE";
+    if (useLiveGpsCheck) {
+      speedLabel.textContent = assessable ? `${activeSpeedKmh} km/h (GPS)` : "Speed unavailable";
+    }
+    const position = useLiveGpsCheck ? gpsState : simulatedGeofenceCoords;
     activeGeofenceAlert =
-      geoLat !== null && geoLon !== null
+      assessable && position
         ? findNearestBlackspotAlert({
-            lat: geoLat,
-            lon: geoLon,
-            corridors: loadOfflineGeofenceCorridors(),
+            lat: position.lat,
+            lon: position.lon,
+            corridors: loadOfflineGeofenceCorridors().filter(c => !useLiveGpsCheck ||
+              (c.record_type === "session_logged_live_camera" && c.coordinate_source === "device_gps_unverified")),
+            maxSpeedKmh: physics.hudAdvisoryKmh,
             radiusM: 500.0,
           })
         : null;
@@ -2133,7 +2156,7 @@ function tick() {
         if (Date.now() - lastAlertAt > 30000) {
           lastGeofenceAlertById.set(cid, Date.now());
           playOfflineCue("caution");
-          showToast(activeGeofenceAlert.message, "warn", { durationMs: 5000 });
+          showToast("Approaching a glare zone", "warn", { durationMs: 5000 });
         }
       } else {
         geofenceBanner.hidden = true;
@@ -2188,7 +2211,7 @@ function tick() {
     if (hystState.triggerCue) playOfflineCue(hystState.triggerCue);
 
     if (tickGen === sessionGen) {
-      latestMetrics = { out, physics, gen: tickGen };
+      latestMetrics = { out, physics, activeSpeedKmh, gen: tickGen };
     }
     currentTargetFps = computeTargetFps({
       speedKmh: activeSpeedKmh,
@@ -2224,6 +2247,14 @@ function tick() {
     // Isolate any single-frame glitch so the live safety loop never stalls permanently
     processor.resetTemporalStack();
     invalidateSessionMetrics();
+    activeGeofenceAlert = null;
+    if (geofenceBanner) geofenceBanner.hidden = true;
+    document.getElementById("hudSafe").textContent = "SENSOR UNASSESSABLE";
+    document.getElementById("hudAlert").textContent = "Frame unavailable";
+    document.getElementById("hudSpeed").textContent = "—";
+    document.getElementById("kpiVsafe").textContent = "—";
+    document.getElementById("advisoryHeadline").textContent = "Sensor unassessable";
+    document.getElementById("advisoryText").textContent = "Frame unavailable";
     const assessEl = document.getElementById("assessPill");
     if (assessEl) {
       assessEl.textContent = "UNASSESSABLE";

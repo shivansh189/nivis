@@ -141,6 +141,7 @@ class TestUnitHelpers(unittest.TestCase):
             with app.STATE_LOCK:
                 ev1 = {"id": "LIVE-LOG-01", "lat": 20.1, "lon": 85.1}
                 p1a = {
+                    "lat": 20.1, "lon": 85.1,
                     "idempotency_key": "k1a", "mono_s": 0.0, "utc": "2026-12-25T00:00:00+00:00",
                     "name": "e1", "district": "d", "hazard": "h", "speed_kmh": 60.0,
                     "d_vis_m": 30.0, "ohi": 1.8, "gps_accuracy_m": 5.0,
@@ -152,7 +153,7 @@ class TestUnitHelpers(unittest.TestCase):
 
                 for i, key in ((2, "k2"), (3, "k3")):
                     ev = {"id": f"LIVE-LOG-0{i}", "lat": 20.1 + i * 0.1, "lon": 85.1}
-                    app._record_live_event_locked(ev, {**p1a, "idempotency_key": key})
+                    app._record_live_event_locked(ev, {**p1a, "idempotency_key": key, "lat": ev["lat"]})
 
                 self.assertEqual(len(app.LIVE_LOGGED_EVENTS), 2)
                 self.assertNotIn("k1a", app.LOG_IDEMPOTENCY_INDEX)
@@ -289,7 +290,7 @@ class TestBackendHardeningHTTP(unittest.TestCase):
         tight_limiter = app.SlidingWindowRateLimiter(max_requests=1, window_s=60.0)
         self.server.log_rate_limiter = tight_limiter
 
-        with mock.patch.dict(os.environ, {"NIVIS_TRUST_PROXY": "0"}, clear=False):
+        with mock.patch.object(os, "environ", {**os.environ, "NIVIS_TRUST_PROXY": "0"}):
             r1, _ = self._request("POST", "/api/sanjaya/log", _sim_payload("xff-1"), {"X-Forwarded-For": "1.2.3.4"})
             r2, _ = self._request("POST", "/api/sanjaya/log", _sim_payload("xff-2"), {"X-Forwarded-For": "5.6.7.8"})
         self.assertEqual(r1.status, 200)
@@ -338,6 +339,48 @@ class TestBackendHardeningHTTP(unittest.TestCase):
             self.assertEqual(d4["dedup_reason"], "idempotency_key")
             self.assertEqual(d4["event"]["consensus_status"], CONSENSUS_SINGLE_PASS)
             self.assertEqual(d4["event"]["pass_count"], 1)
+
+    def test_advisory_respects_small_limits_curves_and_visibility(self):
+        def physics(**params):
+            body = {"speed_kmh": 45, "lighting_regime": "daytime", **params}
+            response, raw = self._request("POST", "/api/physics", body)
+            self.assertEqual(response.status, 200)
+            return json.loads(raw)
+
+        self.assertEqual(physics(posted_speed_limit_kmh=10)["hud_advisory_speed_kmh"], 10)
+        self.assertEqual(physics(live_gps_mode=True)["risk_level"], "UNASSESSABLE")
+        for radius in (10, 11):
+            state = physics(curve_radius_m=radius)
+            self.assertEqual(state["risk_level"], "CAUTION")
+            self.assertEqual(state["hud_advisory_speed_kmh"], 15)
+        adverse = dict(vehicle_class="heavy_truck_bus", lighting_regime="night_glare",
+                       glare_index=1, weather="heavy_rain", road_roughness_index=1)
+        state = physics(**adverse)
+        at_limit = physics(speed_kmh=state["hud_advisory_speed_kmh"], **adverse)
+        self.assertLessEqual(at_limit["stopping_distance_m"], state["effective_visibility_m"])
+
+    def test_revoking_first_pass_removes_location_and_near_miss(self):
+        first = _live_gps_payload("first", lat=20.200, ohi=1.6)
+        first.update(road_roughness_index=0.6, harsh_brake_g=0.5)
+        second = _live_gps_payload("second", lat=20.201, ohi=0.2, speed_kmh=10)
+        with mock.patch.object(app.time, "monotonic", return_value=1000) as clock:
+            _, raw = self._request("POST", "/api/sanjaya/log", first)
+            self.assertEqual(json.loads(raw)["event"]["severity"], "CRITICAL")
+            clock.return_value += 61
+            _, raw = self._request("POST", "/api/sanjaya/log", second)
+            event = json.loads(raw)["event"]
+            self.assertEqual(event["pass_count"], 2)
+            self.assertEqual(event["consensus_status"], CONSENSUS_SINGLE_PASS)
+            self._request("POST", "/api/sanjaya/revoke", {"idempotency_key": "first"})
+            _, raw = self._request("GET", "/api/sanjaya/geojson")
+            feature, = [f for f in json.loads(raw)["features"] if not f["properties"]["is_seeded"]]
+            self.assertEqual(feature["geometry"]["coordinates"], [85.7, 20.201])
+            props = feature["properties"]
+            self.assertFalse(props["proactive_near_miss"])
+            self.assertIsNone(props["harsh_brake_g"])
+            self.assertIsNone(props["near_miss_type"])
+            self.assertEqual(props["estimated_fix_cost_inr"], 85000)
+            self.assertNotIn("resurface", props["recommended_low_cost_fix"])
 
     def test_two_pass_consensus_promotion_and_revoke_demotion(self):
         clock = [2000.0]
@@ -563,7 +606,7 @@ class TestBackendHardeningHTTP(unittest.TestCase):
         self.assertEqual(r_sw.getheader("Cache-Control"), "no-cache")
 
         # When served over HTTPS (NIVIS_EXTERNAL_SCHEME=https), HSTS header is emitted
-        with mock.patch.dict(os.environ, {"NIVIS_EXTERNAL_SCHEME": "https"}, clear=False):
+        with mock.patch.object(os, "environ", {**os.environ, "NIVIS_EXTERNAL_SCHEME": "https"}):
             r_https, _ = self._request("GET", "/api/health")
             self.assertEqual(r_https.status, 200)
             self.assertIn("max-age=31536000", r_https.getheader("Strict-Transport-Security") or "")
@@ -620,12 +663,12 @@ class TestBackendHardeningHTTP(unittest.TestCase):
         self.assertTrue(hz["features"]["brotli_or_gzip"])
 
         # Disabling sanjaya_logging via env flag returns 503 cleanly
-        with mock.patch.dict(os.environ, {"NIVIS_FF_SANJAYA_LOGGING": "0"}, clear=False):
+        with mock.patch.object(os, "environ", {**os.environ, "NIVIS_FF_SANJAYA_LOGGING": "0"}):
             r_off, _ = self._request("POST", "/api/sanjaya/log", _sim_payload("ff-off-1"))
             self.assertEqual(r_off.status, 503)
 
         # Disabling compression via env flag omits Content-Encoding even when client accepts gzip
-        with mock.patch.dict(os.environ, {"NIVIS_FF_COMPRESSION": "0"}, clear=False):
+        with mock.patch.object(os, "environ", {**os.environ, "NIVIS_FF_COMPRESSION": "0"}):
             r_nc, _ = self._request("GET", "/api/benchmark", headers={"Accept-Encoding": "gzip"})
             self.assertEqual(r_nc.status, 200)
             self.assertIsNone(r_nc.getheader("Content-Encoding"))

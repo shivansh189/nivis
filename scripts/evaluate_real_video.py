@@ -12,7 +12,7 @@ Usage examples:
 Outputs:
   - Per-frame latency (median and p95 ms)
   - OHI, D_vis, V_advisory (exact & HUD 5 km/h floor), glare veil score, and UNASSESSABLE frame count
-  - Machine-readable JSON report at results/real_indian_benchmark.json (configurable via --out-report)
+  - Machine-readable JSON report at results/real_clip_report.json (configurable via --out-report)
   - Side-by-side annotated proof frames in results/real_clip_frames/ (configurable via --out-dir)
     (LEFT: Raw frame | RIGHT: Veil-subtracted ROI + ego lane + live HUD telemetry)
 """
@@ -241,7 +241,7 @@ def evaluate_clip(
     speeds = load_speed_trace(speed_csv)
 
     resolved_out_dir = out_dir or os.path.join(ROOT_DIR, "results", "real_clip_frames")
-    resolved_out_report = out_report or os.path.join(ROOT_DIR, "results", "real_indian_benchmark.json")
+    resolved_out_report = out_report or os.path.join(ROOT_DIR, "results", "real_clip_report.json")
     eng = NivisVisionEngine(fps=fps, horizon_frac=horizon_frac)
     hyst = GlareRecoveryAndHysteresis()
     os.makedirs(resolved_out_dir, exist_ok=True)
@@ -350,7 +350,7 @@ def main():
     p.add_argument("--max-frames", type=int, default=300, help="Maximum frames to evaluate.")
     p.add_argument("--save-every", type=int, default=15, help="Save side-by-side proof frame every N frames.")
     p.add_argument("--out-dir", default=None, help="Optional directory for proof PNGs (default: results/real_clip_frames).")
-    p.add_argument("--out-report", default=None, help="Optional JSON report path (default: results/real_indian_benchmark.json).")
+    p.add_argument("--out-report", default=None, help="Optional JSON report path (default: results/real_clip_report.json).")
     args = p.parse_args()
 
     evaluate_clip(

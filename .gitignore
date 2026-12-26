@@ -36,6 +36,8 @@ Thumbs.db
 submission_bundle/
 demo_output/
 results/.*.tmp*
+results/real_clip_report.json
+results/real_clip_frames/
 
 # Downloaded model weights & raw datasets
 *.onnx

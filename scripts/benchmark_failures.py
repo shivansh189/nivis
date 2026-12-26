@@ -170,6 +170,18 @@ def run_failsafe_verification() -> dict:
     }
 
 
+def verify_failsafes(checks: dict) -> None:
+    required = (
+        "occluded_lens_unassessable", "severe_blur_unassessable",
+        "stale_gps_unassessable", "poor_gps_accuracy_unassessable", "hysteresis_pass",
+    )
+    failed = [name for name in required if not checks.get(name)]
+    if not 0.35 < checks["glare_slow_decay_after_1s"] < checks["glare_fast_attack_val"] <= 1:
+        failed.append("glare_recovery")
+    if failed:
+        raise RuntimeError("Failed benchmark checks: " + ", ".join(failed))
+
+
 def run_benchmark(output_dir: str | None = None) -> dict:
     distances = np.linspace(82.0, 16.0, 45)
     report = {
@@ -180,6 +192,7 @@ def run_benchmark(output_dir: str | None = None) -> dict:
         "summary": {},
     }
 
+    verify_failsafes(report["failsafe_checks"])
     print("=" * 102)
     print(" NIVIS - CONTROLLED SYNTHETIC PHYSICS STRESS-TEST (DETERMINISTIC EDGE-CASE VERIFICATION)")
     print("=" * 102)

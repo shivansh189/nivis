@@ -14,7 +14,7 @@ const appUiSrcRaw = readRepoFile("static/js/app_ui.js");
 const swSrc = readRepoFile("static/sw.js");
 const cssSrc = readRepoFile("static/css/styles.css");
 
-const EXPECTED_SW_CACHE = "nivis-v23-perf-keepalive";
+const EXPECTED_SW_CACHE = "nivis-v24-live-gps";
 
 // 0. Unsafe DOM sink scan
 for (const [name, src] of [
@@ -458,6 +458,45 @@ const flush = async () => {
 };
 
 (async () => {
+  {
+    const a = makeAppContext({ getFrameBytes: (w, h) => makeFrameBytes(w, h, "daytime") });
+    a.eval('inputMode="camera"; speedSlider.value="30"; hiddenVideo.readyState=4; hiddenVideo.currentTime=1; tick()');
+    assert.strictEqual(a.eval("latestMetrics.physics.riskLevel"), "UNASSESSABLE");
+    const fix = (speed, age) => {
+      a.sandbox.pos = { timestamp: a.eval("Date.now()") - age, coords: { speed, accuracy: 5, latitude: 20.1796, longitude: 85.6168 } };
+      a.eval("updateCameraFix(pos); hiddenVideo.currentTime += 0.1; tick()");
+    };
+    fix(32, 0);
+    assert.strictEqual(a.elements.get("hudSpeed").textContent, "115.2");
+    fix(null, 0);
+    assert.strictEqual(a.eval("latestMetrics.physics.riskLevel"), "UNASSESSABLE");
+    fix(10, 4000);
+    assert.strictEqual(a.eval("latestMetrics.physics.riskLevel"), "UNASSESSABLE");
+    assert.strictEqual(a.eval("activeGeofenceAlert"), null);
+    assert.strictEqual(a.eval("evaluateSpeedPhysics({speedKmh:45, glareIndex:0, postedSpeedLimitKmh:10}).hudAdvisoryKmh"), 10);
+    assert.strictEqual(a.eval('evaluateSpeedPhysics({speedKmh:45, glareIndex:0, lightingRegime:"daytime", curveRadiusM:10}).riskLevel'), "CAUTION");
+    assert.strictEqual(a.eval("findNearestBlackspotAlert({lat:20.1796,lon:85.6168,maxSpeedKmh:20}).advisorySpeedKmh"), 20);
+    console.log("PASS live GPS, geofence and advisory bounds");
+  }
+  {
+    const a = makeAppContext({ getFrameBytes: (w, h) => makeFrameBytes(w, h, "daytime") });
+    const sent = [];
+    a.sandbox.crypto.randomUUID = () => "key-" + sent.length;
+    a.sandbox.fetch = async (url, opts) => {
+      sent.push(JSON.parse(opts.body));
+      return { ok: sent.length > 1, status: sent.length > 1 ? 200 : 503, json: async () => ({ total_live_logs: 1 }) };
+    };
+    for (const speed of [30, 60]) {
+      a.eval(`invalidateSessionMetrics(); speedSlider.value="${speed}"; tick()`);
+      a.elements.get("btnLogSanjaya").click();
+      await flush();
+    }
+    assert.strictEqual(sent.length, 2);
+    assert.deepStrictEqual(sent[1], sent[0]);
+    assert.strictEqual(a.eval("failedLogQueue.length"), 0);
+    console.log("PASS queue replay after a session change");
+  }
+
   // FINDING 1: Physics-only ticks use per-tick dtS (not cumulative elapsed time)
   {
     const app = makeAppContext({ getFrameBytes: (w, h) => makeFrameBytes(w, h, "daytime") });
@@ -583,6 +622,7 @@ const flush = async () => {
     app.eval(`
       inputMode = "camera"; currentTargetFps = 5; lastTickMs = null; lastPhysicsTickMs = null;
       lastVideoArrivalMs = null; videoFrameCbHandle = null; hiddenVideo.readyState = 4;
+      Object.assign(gpsState, {speedKmh: 40, accuracyM: 8, lastFixMs: Date.now()});
       hiddenVideo.currentTime = 1.0; tick();
       hiddenVideo.currentTime = 1.2; tick();
       hysteresis.warningActive = true;
@@ -768,7 +808,7 @@ const flush = async () => {
       { fps: 2, okAge: 1499, staleAge: 1500 },
     ]) {
       const a = makeAppContext({ getFrameBytes: (w, h) => makeFrameBytes(w, h, "daytime") });
-      a.eval(`inputMode="camera"; currentTargetFps=${fps}; lastTickMs=null; lastVideoArrivalMs=null; videoFrameCbHandle=null; hiddenVideo.readyState=4; speedSlider.value="${fps === 2 ? 0 : 40}";`);
+      a.eval(`inputMode="camera"; currentTargetFps=${fps}; lastTickMs=null; lastVideoArrivalMs=null; videoFrameCbHandle=null; hiddenVideo.readyState=4; Object.assign(gpsState, {speedKmh: ${fps === 2 ? 0 : 40}, accuracyM: 8, lastFixMs: Date.now()});`);
       a.setNowPerf(1000);
       a.eval("hiddenVideo.currentTime=1.0; tick();");
       a.eval(`currentTargetFps=${fps};`);
@@ -785,7 +825,7 @@ const flush = async () => {
     }
 
     const ag = makeAppContext({ getFrameBytes: (w, h) => makeFrameBytes(w, h, "daytime") });
-    ag.eval('inputMode="camera"; gpsState.lat=20.123456; gpsState.lon=85.654321; gpsState.accuracyM=8; gpsState.lastFixMs=Date.now(); hiddenVideo.readyState=4; hiddenVideo.currentTime=1.0; tick();');
+    ag.eval('inputMode="camera"; gpsState.lat=20.123456; gpsState.lon=85.654321; gpsState.speedKmh=12; gpsState.accuracyM=8; gpsState.lastFixMs=Date.now(); hiddenVideo.readyState=4; hiddenVideo.currentTime=1.0; tick();');
     ag.elements.get("btnLogSanjaya").click();
     await flush();
     let logBody = JSON.parse(ag.fetchCalls.find((c) => String(c.url).includes("/api/sanjaya/log")).init.body);
@@ -798,6 +838,7 @@ const flush = async () => {
     logBody = JSON.parse(ag.fetchCalls.filter((c) => String(c.url).includes("/api/sanjaya/log"))[1].init.body);
     assert.strictEqual(logBody.coordinate_source, "device_gps_unverified");
     assert.strictEqual(logBody.gps_consent, true);
+    assert.strictEqual(logBody.speed_kmh, 12);
     assert.strictEqual(logBody.lat, 20.123);
     assert.strictEqual(logBody.lon, 85.654);
 

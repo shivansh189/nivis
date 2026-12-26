@@ -13,7 +13,7 @@ import math
 from datetime import datetime, timezone
 from typing import Optional
 
-from engine.speed_physics import compute_safe_speed_kmh
+from engine.speed_physics import compute_safe_speed_kmh, floor_to_5_kmh
 
 SEEDED_DATA_SOURCE = "SEEDED_ILLUSTRATIVE_DEMO (not field-measured)"
 ALLOWED_INPUT_MODES = ("sim", "video", "camera")
@@ -417,7 +417,7 @@ def compute_nilsson_elvik_risk(v_driven_kmh: Optional[float], v_target_kmh: Opti
             "vru_fatality_after_pct": None,
         }
     v1 = float(v_driven_kmh)
-    v2 = max(15.0, min(v1, float(v_target_kmh)))
+    v2 = max(0.0, min(v1, float(v_target_kmh)))
     ratio = v2 / v1
     ke_drop = round(max(0.0, (1.0 - ratio ** 2) * 100.0), 1)
     fatal_drop = round(max(0.0, (1.0 - ratio ** NILSSON_FATAL_EXPONENT_RURAL) * 100.0), 1)
@@ -602,7 +602,7 @@ def find_nearest_blackspot(
             d_vis = pt.get("measured_d_vis_m")
             if isinstance(d_vis, (int, float)) and math.isfinite(d_vis) and d_vis > 0:
                 v_safe, _, _, _ = compute_safe_speed_kmh(float(d_vis), "car", "dry", posted_speed_limit_kmh=80.0)
-                hud_v = max(15, int(math.floor(v_safe / 5.0) * 5))
+                hud_v = floor_to_5_kmh(v_safe)
             else:
                 hud_v = 50
             best = {

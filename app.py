@@ -35,6 +35,8 @@ except ImportError:
 
 ROOT_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, ROOT_DIR)
+if os.path.isdir(os.path.join(ROOT_DIR, "nivis_assets")):
+    ROOT_DIR = os.path.join(ROOT_DIR, "nivis_assets")
 
 from engine.speed_physics import (
     classify_compound_near_miss,
@@ -46,7 +48,6 @@ from engine.sanjaya_audit import (
     build_sanjaya_geojson,
     build_session_provenance,
     CONSENSUS_CONFIRMED,
-    CONSENSUS_SINGLE_PASS,
     DEMO_FALLBACK_COORDS,
     evaluate_consensus_status,
     find_nearest_blackspot,
@@ -329,7 +330,7 @@ def _severity_from_ohi(ohi_val: float | None) -> str:
         return "UNKNOWN"
     if ohi_val >= 1.8:
         return "CRITICAL"
-    return "HIGH"
+    return "HIGH" if ohi_val > 1.15 else "LOW"
 
 
 def _recompute_event_from_passes_locked(event: dict, passes: list[dict]) -> None:
@@ -343,16 +344,42 @@ def _recompute_event_from_passes_locked(event: dict, passes: list[dict]) -> None
     peak_ohi = round(max(ohi_vals), 2) if ohi_vals else None
     min_dvis = round(min(dvis_vals), 1) if dvis_vals else None
     avg_speed = round(sum(speed_vals) / len(speed_vals), 1) if speed_vals else None
-    qualifying_count = sum(1 for p in passes if p["is_qualifying_live_gps"])
+    # A camera fix alone is not evidence of a hazard.
+    qualifying_count = sum(
+        1 for p in passes
+        if p["is_qualifying_live_gps"] and (p["ohi"] or 0) > 1.15
+        and (p["speed_kmh"] or 0) > 0 and (p["d_vis_m"] or 0) > 0
+        and p["gps_accuracy_m"] is not None and 0 <= p["gps_accuracy_m"] <= 25
+    )
     consensus_status, confirmation_basis = evaluate_consensus_status(qualifying_count)
 
     event["name"] = primary["name"]
     event["district"] = primary["district"]
-    event["dominant_hazard"] = primary["hazard"]
+    event["lat"], event["lon"] = primary["lat"], primary["lon"]
+    # Keep related measurements from one surviving pass, prioritizing compound events.
+    strongest = max(passes, key=lambda p: (
+        p.get("near_miss_type") == "COMPOUND_NEAR_MISS_GLARE_ROUGH_BRAKE",
+        bool(p.get("near_miss_type")), p["ohi"] or 0,
+    ))
+    event["dominant_hazard"] = strongest["hazard"]
+    for field in ("near_miss_type", "harsh_brake_g", "pavement_roughness_index", "iri_proxy_m_per_km"):
+        event[field] = strongest.get(field)
+    event["proactive_near_miss"] = bool(event["near_miss_type"])
+    compound = event["near_miss_type"] == "COMPOUND_NEAR_MISS_GLARE_ROUGH_BRAKE"
+    event["est_fix_cost_inr"] = 115000 if compound else 85000
+    if compound:
+        event["recommended_fix"] = "Proactive Near-Miss: resurface rough patch + anti-glare screen + solar studs"
+    elif event["proactive_near_miss"]:
+        event["recommended_fix"] = "Proactive Near-Miss: anti-glare screen + rumble strips + reflective chevrons"
+    else:
+        event["recommended_fix"] = "Audit for anti-glare screen / retroreflective studs / night speed limit"
     event["avg_night_speed_kmh"] = avg_speed
     event["measured_d_vis_m"] = min_dvis
     event["peak_ohi"] = peak_ohi
-    event["severity"] = _severity_from_ohi(peak_ohi)
+    event["severity"] = (
+        "CRITICAL" if any(p.get("near_miss_type") and (p["ohi"] or 0) >= 1.5 for p in passes)
+        else _severity_from_ohi(peak_ohi)
+    )
     event["gps_accuracy_m"] = round(min(acc_vals), 1) if acc_vals else None
     event["visibility_basis"] = "modelled_estimate" if min_dvis is not None else "unassessable"
     event["pass_count"] = len(passes)
@@ -1050,12 +1077,12 @@ class NivisHandler(SimpleHTTPRequestHandler):
 
         if path == "/api/sanjaya/geojson":
             with STATE_LOCK:
-                snapshot = list(LIVE_LOGGED_EVENTS)
+                snapshot = [dict(event) for event in LIVE_LOGGED_EVENTS]
             return self._send_json(build_sanjaya_geojson(snapshot), cache_control="no-store")
 
         if path == "/api/sanjaya/download":
             with STATE_LOCK:
-                snapshot = list(LIVE_LOGGED_EVENTS)
+                snapshot = [dict(event) for event in LIVE_LOGGED_EVENTS]
             payload = build_sanjaya_geojson(snapshot)
             raw = json.dumps(payload, indent=2).encode("utf-8")
             body, encoding = self._maybe_compress(raw, "application/geo+json")
@@ -1089,7 +1116,7 @@ class NivisHandler(SimpleHTTPRequestHandler):
                     return self._send_json({"error": f"limit must be between 1 and {MAX_PAGE_LIMIT}"}, status=400)
 
             with STATE_LOCK:
-                snapshot = list(LIVE_LOGGED_EVENTS)
+                snapshot = [dict(event) for event in LIVE_LOGGED_EVENTS]
             all_corridors = ODISHA_NIGHT_CORRIDORS + snapshot
             total = len(all_corridors)
             if limit is None:
@@ -1132,7 +1159,7 @@ class NivisHandler(SimpleHTTPRequestHandler):
                     )
                 radius_m = rad_q
             with STATE_LOCK:
-                snapshot = list(LIVE_LOGGED_EVENTS)
+                snapshot = [dict(event) for event in LIVE_LOGGED_EVENTS]
             alert = find_nearest_blackspot(lat_q, lon_q, ODISHA_NIGHT_CORRIDORS + snapshot, radius_m=radius_m)
             return self._send_json(alert, cache_control="no-store")
 
@@ -1150,7 +1177,7 @@ class NivisHandler(SimpleHTTPRequestHandler):
                         status=400,
                     )
             with STATE_LOCK:
-                snapshot = list(LIVE_LOGGED_EVENTS)
+                snapshot = [dict(event) for event in LIVE_LOGGED_EVENTS]
             result = optimize_ddhi_budget(ODISHA_NIGHT_CORRIDORS + snapshot, budget_inr=budget_inr)
             return self._send_json(result, cache_control="no-store")
 
@@ -1529,6 +1556,7 @@ class NivisHandler(SimpleHTTPRequestHandler):
             now_mono = time.monotonic()
             now_utc = datetime.now(timezone.utc).isoformat()
             pass_record = {
+                "lat": lat, "lon": lon,
                 "idempotency_key": idempotency_key,
                 "mono_s": now_mono,
                 "utc": now_utc,
@@ -1595,52 +1623,14 @@ class NivisHandler(SimpleHTTPRequestHandler):
 
                     if dup_resp is None and event_copy is None:
                         LIVE_EVENT_SEQ += 1
-                        rec_fix = (
-                            "Proactive Near-Miss: resurface rough patch + anti-glare screen + solar studs"
-                            if near_miss_type == "COMPOUND_NEAR_MISS_GLARE_ROUGH_BRAKE"
-                            else (
-                                "Proactive Near-Miss: anti-glare screen + rumble strips + reflective chevrons"
-                                if proactive_near_miss
-                                else "Audit for anti-glare screen / retroreflective studs / night speed limit"
-                            )
-                        )
-                        sev = (
-                            "CRITICAL"
-                            if (proactive_near_miss and (ohi_val is not None and ohi_val >= 1.5))
-                            else _severity_from_ohi(pass_record["ohi"])
-                        )
                         event = {
                             "id": f"LIVE-LOG-{LIVE_EVENT_SEQ:02d}",
-                            "name": pass_record["name"],
                             "road_type": provenance["road_type"],
-                            "district": pass_record["district"],
-                            "lat": lat,
-                            "lon": lon,
-                            "avg_night_speed_kmh": pass_record["speed_kmh"],
-                            "measured_d_vis_m": pass_record["d_vis_m"],
-                            "peak_ohi": pass_record["ohi"],
-                            "glare_events_per_night": 1,
-                            "dominant_hazard": pass_record["hazard"],
-                            "recommended_fix": rec_fix,
-                            "est_fix_cost_inr": 115000 if near_miss_type == "COMPOUND_NEAR_MISS_GLARE_ROUGH_BRAKE" else 85000,
-                            "severity": sev,
                             "record_type": provenance["record_type"],
                             "is_seeded": provenance["is_seeded"],
                             "input_mode": provenance["input_mode"],
                             "coordinate_source": provenance["coordinate_source"],
                             "coordinate_precision": coord_precision,
-                            "visibility_basis": provenance["visibility_basis"],
-                            "gps_accuracy_m": pass_record["gps_accuracy_m"],
-                            "pavement_roughness_index": pass_record["pavement_roughness_index"],
-                            "iri_proxy_m_per_km": pass_record["iri_proxy_m_per_km"],
-                            "harsh_brake_g": pass_record["harsh_brake_g"],
-                            "near_miss_type": pass_record["near_miss_type"],
-                            "proactive_near_miss": pass_record["proactive_near_miss"],
-                            "consensus_status": CONSENSUS_SINGLE_PASS,
-                            "pass_count": 1,
-                            "confirmation_basis": "single_observation",
-                            "first_observed_utc": now_utc,
-                            "last_observed_utc": now_utc,
                             "data_source": provenance["data_source"],
                         }
                         _record_live_event_locked(event, pass_record)
