@@ -1629,6 +1629,42 @@ function renderSafetyReadouts({ out, physics, hystState, activeSpeedKmh, postedL
   document.getElementById("kpiMs").textContent = `${out.processingMs} ms`;
   document.getElementById("perfPill").textContent = `Live 480x270: ${out.processingMs} ms | ${currentTargetFps} FPS`;
 
+  // Experimental / Future-Scope Oncoming Headlight Optical Looming (diagnostic only; never alters V_adv)
+  const kpiLoom = document.getElementById("kpiLooming");
+  const kpiLoomSub = document.getElementById("kpiLoomingSub");
+  if (kpiLoom && kpiLoomSub) {
+    const L = out.oncomingLooming;
+    if (!L || physics.riskLevel === "UNASSESSABLE" || L.status === "UNASSESSABLE") {
+      kpiLoom.textContent = "UNASSESSABLE";
+      kpiLoom.style.color = "#E05246";
+      kpiLoomSub.textContent = "Experimental · Fail-safe active";
+    } else if (L.status === "TRACKING_EXPERIMENTAL" && Number.isFinite(L.tauS)) {
+      kpiLoom.textContent = `tau ${L.tauS.toFixed(1)}s (Paired)`;
+      kpiLoom.style.color = "#D2C77A";
+      kpiLoomSub.textContent = `Sep ${L.separationPx}px · Future Scope (30 FPS cal.)`;
+    } else if (L.status === "SINGLE_LAMP_AMBIGUOUS") {
+      kpiLoom.textContent = "SINGLE-LAMP AMBIGUOUS";
+      kpiLoom.style.color = "#D2C77A";
+      kpiLoomSub.textContent = "2-wheeler vs 1-eyed truck · Future Scope";
+    } else if (L.status === "UNRELIABLE_BLOOM") {
+      kpiLoom.textContent = "BLOOM MERGED";
+      kpiLoom.style.color = "#B5B3A6";
+      kpiLoomSub.textContent = "Glare fused cores · Future Scope";
+    } else if (L.status === "UNRELIABLE_SHAKE") {
+      kpiLoom.textContent = "SHAKE SUPPRESSED";
+      kpiLoom.style.color = "#B5B3A6";
+      kpiLoomSub.textContent = "Sep jump filtered · Future Scope";
+    } else if (L.lampTopology === "PAIRED_ONCOMING") {
+      kpiLoom.textContent = `PAIRED (${L.separationPx}px)`;
+      kpiLoom.style.color = "#84B89B";
+      kpiLoomSub.textContent = "Steady / acquiring · Future Scope";
+    } else {
+      kpiLoom.textContent = "Clear";
+      kpiLoom.style.color = "#84B89B";
+      kpiLoomSub.textContent = "Experimental · Does not alter V_adv";
+    }
+  }
+
   // Night Cockpit HUD
   document.getElementById("hudSpeed").textContent = `${activeSpeedKmh}`;
   document.getElementById("hudSafe").textContent =

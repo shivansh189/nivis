@@ -1,5 +1,5 @@
 const CACHE_PREFIX = "nivis-";
-const CACHE_NAME = "nivis-v11-geofence-circadian";
+const CACHE_NAME = "nivis-v12-looming-diag";
 const ASSETS = [
   "/",
   "/index.html",

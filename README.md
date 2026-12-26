@@ -213,7 +213,7 @@ python -m unittest discover -s tests -v
 node tests/test_ui_lifecycle.js
 ```
 
-* Current suite: **27 tests** across `tests/test_backend_hardening.py` (23) and `tests/test_package_security.py` (4) covering security headers, rate limiting, `200 m / 60 s` spatial-temporal dedup, two-pass consensus/revocation demotion, IMU roughness & compound near-miss tagging, Nilsson-Elvik DDHI budget optimization, circadian reaction-time scaling, 500 m blackspot geofencing, source ZIP path/symlink/untracked exclusions, and ISO BMFF MP4 + static `ffprobe` validation. *(On unprivileged Windows environments, 1 symlink test is skipped cleanly.)*
+* Current suite: **28 tests** across `tests/test_backend_hardening.py` (24) and `tests/test_package_security.py` (4) covering security headers, rate limiting, `200 m / 60 s` spatial-temporal dedup, two-pass consensus/revocation demotion, IMU roughness & compound near-miss tagging, Nilsson-Elvik DDHI budget optimization, circadian reaction-time scaling, 500 m blackspot geofencing, experimental optical-looming diagnostic guards, source ZIP path/symlink/untracked exclusions, and ISO BMFF MP4 + static `ffprobe` validation. *(On unprivileged Windows environments, 1 symlink test is skipped cleanly.)*
 * Compatible with `pytest` when `requirements-dev.txt` is installed (`python -m pytest -v`).
 
 ---
@@ -294,7 +294,7 @@ Tier-1 runs today at **INR 0** (+INR 150 windshield clip). Full Tier-2 specs, mo
 
 ## Future Scope (Phase-2 Field Validation)
 
-* **Oncoming Headlight Optical-Looming ($\tau = s / \dot{s}$) & Single-Lamp Ambiguity:** Using the oncoming headlight blobs already segmented in `engine/vision_physics.py`, tracking the angular separation $s(t)$ between paired oncoming headlamps yields time-to-pass $\tau = s / \dot{s}$ from projective geometry (Lee, 1976) without neural networks or known vehicle width, while flagging single-lamp blobs as ambiguous (two-wheeler vs. one-eyed truck). **Intentionally held in Future Scope (not shipped as a live overtaking alert):** glare bloom can merge paired lamps and dashboard shake amplifies $\dot{s}$ noise, so this module requires calibration on continuous 30 FPS Indian night highway video before deployment.
+* **Oncoming Headlight Optical-Looming ($\tau = s / \dot{s}$) & Single-Lamp Ambiguity (Experimental Diagnostic Module):** Implemented strictly as a read-only, isolated Future-Scope diagnostic (`OncomingHeadlightLoomingEstimator` in `engine/vision_physics.py` and `static/js/nivis_engine.js`, surfaced in Tab 1's calibration strip). Using the oncoming headlamp horizon band, it classifies `PAIRED_ONCOMING`, `SINGLE_LAMP_AMBIGUOUS` (two-wheeler vs. one-eyed truck), `UNRELIABLE_BLOOM` (fused glare cores), and `UNRELIABLE_SHAKE`, computing projective time-to-pass $\tau = s / \dot{s}$ (Lee, 1976) without neural networks. **Strictly isolated as Future Scope (never alters `V_advisory` and never emits overtaking advice)** until calibrated on continuous 30 FPS Indian night highway video.
 * **Tier-2 External `850 nm` NIR Pod + Android `libuvc` Bridge:** Field validation of bumper/grille-mounted IP65 illuminators under IEC 62471 Class 1 divergence limits across budget Android Go devices.
 
 ---

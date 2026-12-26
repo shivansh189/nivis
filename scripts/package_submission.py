@@ -563,7 +563,7 @@ def build_docx(out_path: str, synth: dict, real: dict, arch_png: str) -> int:
             ["Offline Mobile PWA", "static/index.html, sw.js,\nstatic/js/app_ui.js, audio/", "480x270 on-device canvas loop, Horizon Y-offset slider (35-65%), live camera / MP4 upload, 4 synthesized offline WAV cues, pitch-black red Night Cockpit HUD, Leaflet + inline offline SVG Odisha corridor map."],
             ["Hardened HTTP Server", "app.py", "X-Content-Type-Options: nosniff, X-Frame-Options: DENY, tuned CSP, Host/Origin DNS-rebinding & CSRF defense, BoundedThreadingHTTPServer (503), _DeadlineReader (408), strict POST framing (400/413/415/501), per-IP rate limiting on POST /api/sanjaya/log (429 + Retry-After)."],
             ["Sanjaya Audit & Consensus", "engine/sanjaya_audit.py\nsample_data/nivis_odisha_sanjaya.geojson", "Strict provenance labels, affirmative gps_consent=true, 3-dp coarsening, idempotency_key dedup, revocation tombstones (409), 200 m / 60 s Haversine dedup, two-pass consensus (Single-Pass vs Confirmed Blackspot) with demotion on revoke."],
-            ["Verification & Packaging", "scripts/, tests/", "benchmark_failures.py, evaluate_real_video.py, generate_audio_cues.py, package_submission.py, 27 passing Python unit + HTTP integration tests, and zero-dependency JS lifecycle suite."],
+            ["Verification & Packaging", "scripts/, tests/", "benchmark_failures.py, evaluate_real_video.py, generate_audio_cues.py, package_submission.py, 28 passing Python unit + HTTP integration tests, and zero-dependency JS lifecycle suite."],
         ],
         [1.45, 1.95, 3.90],
         font_size=7.4,
@@ -1039,7 +1039,7 @@ def build_pptx(out_path: str, synth: dict, real: dict, arch_png: str, spec_png: 
     cards = [
         ("70.8% Rural", "India rural fatality share (MoRTH 2024);\nOdisha severity: 50.7 deaths / 100 crashes", RED),
         ("INR 0 PoC", "Tier-1 Airplane-Mode Offline PWA today\n(+INR 1,500 Tier-2 850 nm optical roadmap)", AMBER),
-        ("157 Frames", "Honest IDD-AW real Indian benchmark\n+ hardened API + 27 passing tests", GREEN),
+        ("157 Frames", "Honest IDD-AW real Indian benchmark\n+ hardened API + 28 passing tests", GREEN),
     ]
     for i, (big, sub, col) in enumerate(cards):
         cx = 0.70 + i * 4.06
@@ -1115,7 +1115,7 @@ def build_pptx(out_path: str, synth: dict, real: dict, arch_png: str, spec_png: 
         ("Consensus & Demotion:", "200 m / 60 s dedup + Single-Pass default; Confirmed Blackspot only on >=2 separated live-GPS passes; revoking demotes cleanly."),
     ], size=10.8, space_after=9)
     _ppt_rect(s4, 7.08, 5.60, 5.45, 0.80, fill_rgb=PptRGB(0x06, 0x29, 0x1E), line_rgb=GREEN, line_pt=1.1)
-    _ppt_text(s4, 7.25, 5.75, 5.10, 0.50, "Automated Suite: python -m unittest discover -s tests -v\n27 / 27 Python Tests + JS Lifecycle Suite PASS", size=10.5, color=GREEN, bold=True, align=PP_ALIGN.CENTER, valign=MSO_ANCHOR.MIDDLE)
+    _ppt_text(s4, 7.25, 5.75, 5.10, 0.50, "Automated Suite: python -m unittest discover -s tests -v\n28 / 28 Python Tests + JS Lifecycle Suite PASS", size=10.5, color=GREEN, bold=True, align=PP_ALIGN.CENTER, valign=MSO_ANCHOR.MIDDLE)
 
     # ---------- SLIDE 5: SYNTHETIC STRESS TEST ----------
     s5 = prs.slides.add_slide(blank)

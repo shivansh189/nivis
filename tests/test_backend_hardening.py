@@ -776,6 +776,52 @@ class TestBackendHardeningHTTP(unittest.TestCase):
         r_bad_rad, _ = self._request("GET", "/api/sanjaya/geofence?lat=20.18&lon=85.61&radius_m=10")
         self.assertEqual((r_no_lat.status, r_bad_lat.status, r_bad_rad.status), (400, 400, 400))
 
+    def test_oncoming_headlight_optical_looming_future_scope(self):
+        import numpy as np
+        from engine.vision_physics import OncomingHeadlightLoomingEstimator
+
+        est = OncomingHeadlightLoomingEstimator()
+        h, w = 270, 480
+
+        def make_frame(blobs):
+            img = np.full((h, w), 12.0, dtype=np.float32)
+            for cx, cy, rw, rh in blobs:
+                img[max(0, cy - rh) : min(h, cy + rh + 1), max(0, cx - rw) : min(w, cx + rw + 1)] = 252.0
+            return img
+
+        # 1. Clear dark frame
+        r0 = est.update(make_frame([]), horizon_frac=0.43, fps=15.0, is_daytime=False)
+        self.assertEqual((r0["lamp_topology"], r0["status"], r0["tau_s"]), ("NONE", "CLEAR", None))
+        self.assertTrue(r0["experimental"])
+
+        # 2. Single lamp -> SINGLE_LAMP_AMBIGUOUS (two-wheeler vs one-eyed truck)
+        r_single = est.update(make_frame([(160, 128, 3, 3)]), horizon_frac=0.43, fps=15.0, is_daytime=False)
+        self.assertEqual(r_single["lamp_topology"], "SINGLE_LAMP_AMBIGUOUS")
+        self.assertEqual(r_single["status"], "SINGLE_LAMP_AMBIGUOUS")
+        self.assertIsNone(r_single["tau_s"])
+
+        # 3. Wide bloom-merged core -> UNRELIABLE_BLOOM
+        r_bloom = est.update(make_frame([(160, 128, 22, 6)]), horizon_frac=0.43, fps=15.0, is_daytime=False)
+        self.assertEqual(r_bloom["lamp_topology"], "BLOOM_MERGED")
+        self.assertEqual(r_bloom["status"], "UNRELIABLE_BLOOM")
+        self.assertIsNone(r_bloom["tau_s"])
+
+        # 4. Paired approaching headlights (separation 30 -> 32 -> 34 px at 15 FPS: ds/dt = 30 px/s, tau ~ 1.07s)
+        est.reset()
+        r_p1 = est.update(make_frame([(145, 128, 2, 2), (175, 128, 2, 2)]), horizon_frac=0.43, fps=15.0)
+        self.assertEqual(r_p1["status"], "PAIRED_ACQUIRING")
+        self.assertAlmostEqual(r_p1["separation_px"], 30.0, delta=0.5)
+
+        r_p2 = est.update(make_frame([(144, 128, 2, 2), (176, 128, 2, 2)]), horizon_frac=0.43, fps=15.0)
+        self.assertEqual(r_p2["status"], "TRACKING_EXPERIMENTAL")
+        self.assertAlmostEqual(r_p2["separation_px"], 32.0, delta=0.5)
+        self.assertAlmostEqual(r_p2["tau_s"], 32.0 / 30.0, delta=0.05)
+
+        # 5. Sudden shake / separation jump (>35%) cleanly suppressed
+        r_shake = est.update(make_frame([(120, 128, 2, 2), (190, 128, 2, 2)]), horizon_frac=0.43, fps=15.0)
+        self.assertEqual(r_shake["status"], "UNRELIABLE_SHAKE")
+        self.assertIsNone(r_shake["tau_s"])
+
 
 if __name__ == "__main__":
     unittest.main()

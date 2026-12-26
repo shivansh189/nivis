@@ -472,6 +472,197 @@ export class AlertHysteresisController {
   }
 }
 
+export class OncomingHeadlightLoomingEstimator {
+  /**
+   * Experimental / Future-Scope Diagnostic (Lee 1976 Optical Looming, tau = s / s_dot):
+   * - Exact 1D horizontal peak-projection parity with engine/vision_physics.py.
+   * - Classifies PAIRED_ONCOMING vs SINGLE_LAMP_AMBIGUOUS vs BLOOM_MERGED.
+   * - Strictly diagnostic: never alters V_advisory or emits overtaking advice.
+   */
+  constructor() {
+    this.prevSepPx = null;
+    this.smoothedTau = null;
+  }
+
+  reset() {
+    this.prevSepPx = null;
+    this.smoothedTau = null;
+  }
+
+  _result(lampTopology, status, tauS = null, separationPx = null, expansionPxS = null, note = null) {
+    return {
+      experimental: true,
+      lampTopology,
+      status,
+      tauS,
+      separationPx,
+      expansionPxS,
+      note: note || "Future-scope diagnostic only (requires 30 FPS night highway calibration; does not alter V_advisory)",
+    };
+  }
+
+  update(luma, w, h, { horizonFrac = 0.43, fps = 15, isDaytime = false } = {}) {
+    const hf = Math.max(0.35, Math.min(0.65, horizonFrac));
+    const scale = w / 320.0;
+    const x0 = Math.floor(w * 0.05);
+    const x1 = Math.floor(w * 0.72);
+    const y0 = Math.floor(h * Math.max(0.18, hf - 0.14));
+    const y1 = Math.floor(h * Math.min(0.76, hf + 0.24));
+
+    if (isDaytime || x1 <= x0 + 4 || y1 <= y0 + 2) {
+      this.reset();
+      return this._result("NONE", "CLEAR");
+    }
+
+    const nCols = x1 - x0;
+    const colMax = new Float32Array(nCols);
+    const colY = new Int32Array(nCols);
+    for (let xi = 0; xi < nCols; xi++) {
+      const x = x0 + xi;
+      let mx = -1;
+      let my = y0;
+      for (let y = y0; y < y1; y++) {
+        const v = luma[y * w + x];
+        if (v > mx) {
+          mx = v;
+          my = y;
+        }
+      }
+      colMax[xi] = mx;
+      colY[xi] = my;
+    }
+
+    const minRun = Math.max(2, Math.round(2.0 * scale));
+    const runs = [];
+    let i = 0;
+    while (i < nCols) {
+      if (colMax[i] >= 242.0) {
+        const start = i;
+        let peakV = colMax[i];
+        let peakI = i;
+        while (i < nCols && colMax[i] >= 242.0) {
+          if (colMax[i] > peakV) {
+            peakV = colMax[i];
+            peakI = i;
+          }
+          i++;
+        }
+        const width = i - start;
+        if (width >= minRun) {
+          runs.push({
+            cx: x0 + 0.5 * (start + (i - 1)),
+            cy: colY[peakI],
+            width,
+            peak: peakV,
+          });
+        }
+      } else {
+        i++;
+      }
+    }
+
+    if (runs.length === 0) {
+      this.reset();
+      return this._result("NONE", "CLEAR");
+    }
+
+    if (runs.length === 1) {
+      this.reset();
+      if (runs[0].width >= Math.max(18, Math.round(24.0 * scale))) {
+        return this._result(
+          "BLOOM_MERGED",
+          "UNRELIABLE_BLOOM",
+          null,
+          null,
+          null,
+          "LED/glare bloom merged oncoming lamp cores (future scope: 30 FPS calibration)",
+        );
+      }
+      return this._result(
+        "SINGLE_LAMP_AMBIGUOUS",
+        "SINGLE_LAMP_AMBIGUOUS",
+        null,
+        null,
+        null,
+        "Single oncoming lamp: two-wheeler vs one-eyed truck ambiguity (pair tau unavailable)",
+      );
+    }
+
+    const maxDy = Math.max(10.0, Math.round(12.0 * scale));
+    const minSep = Math.max(5.0, Math.round(5.0 * scale));
+    const maxSep = w * 0.55;
+    let bestPair = null;
+    let bestPeakSum = -1;
+    let bestDy = Infinity;
+    for (let aI = 0; aI < runs.length; aI++) {
+      for (let bI = aI + 1; bI < runs.length; bI++) {
+        const a = runs[aI], b = runs[bI];
+        const dy = Math.abs(a.cy - b.cy);
+        const sep = Math.abs(b.cx - a.cx);
+        if (dy <= maxDy && sep >= minSep && sep <= maxSep) {
+          const pSum = a.peak + b.peak;
+          if (pSum > bestPeakSum || (pSum === bestPeakSum && dy < bestDy)) {
+            bestPeakSum = pSum;
+            bestDy = dy;
+            bestPair = sep;
+          }
+        }
+      }
+    }
+
+    if (bestPair === null) {
+      this.reset();
+      return this._result(
+        "SINGLE_LAMP_AMBIGUOUS",
+        "SINGLE_LAMP_AMBIGUOUS",
+        null,
+        null,
+        null,
+        "Unaligned oncoming light sources: pair tau unavailable",
+      );
+    }
+
+    const sepPx = +bestPair.toFixed(2);
+    if (this.prevSepPx === null) {
+      this.prevSepPx = sepPx;
+      this.smoothedTau = null;
+      return this._result("PAIRED_ONCOMING", "PAIRED_ACQUIRING", null, sepPx, 0.0);
+    }
+
+    const delta = sepPx - this.prevSepPx;
+    if (Math.abs(delta) > 0.35 * Math.max(sepPx, this.prevSepPx)) {
+      this.prevSepPx = sepPx;
+      this.smoothedTau = null;
+      return this._result(
+        "PAIRED_ONCOMING",
+        "UNRELIABLE_SHAKE",
+        null,
+        sepPx,
+        null,
+        "Sudden lamp separation jump (bump/shake or new vehicle) - tau suppressed",
+      );
+    }
+
+    const dtS = 1.0 / Math.max(1.0, fps);
+    const dsDt = delta / dtS;
+    this.prevSepPx = sepPx;
+    if (dsDt > 0.5 * scale) {
+      const rawTau = Math.max(0.3, Math.min(25.0, sepPx / dsDt));
+      this.smoothedTau = this.smoothedTau === null ? rawTau : 0.45 * rawTau + 0.55 * this.smoothedTau;
+      return this._result(
+        "PAIRED_ONCOMING",
+        "TRACKING_EXPERIMENTAL",
+        +this.smoothedTau.toFixed(2),
+        sepPx,
+        +dsDt.toFixed(2),
+      );
+    }
+
+    this.smoothedTau = null;
+    return this._result("PAIRED_ONCOMING", "PAIRED_STEADY", null, sepPx, +dsDt.toFixed(2));
+  }
+}
+
 export class OnDeviceNivisProcessor {
   constructor(width = 480, height = 270) {
     this.w = 0;
@@ -496,6 +687,7 @@ export class OnDeviceNivisProcessor {
     this.smoothedGlare = 0.0;
     this.prevWidthPx = null;
     this.persistCount = 0;
+    this.loomingEstimator = new OncomingHeadlightLoomingEstimator();
   }
 
   _ensureBuffers(width, height) {
@@ -531,6 +723,7 @@ export class OnDeviceNivisProcessor {
     this.hasPrev = false;
     this.prevWidthPx = null;
     this.persistCount = 0;
+    if (this.loomingEstimator) this.loomingEstimator.reset();
   }
 
   reset() {
@@ -540,6 +733,7 @@ export class OnDeviceNivisProcessor {
     this.smoothedGlare = 0.0;
     this.prevWidthPx = null;
     this.persistCount = 0;
+    if (this.loomingEstimator) this.loomingEstimator.reset();
   }
 
   _updateAsymmetricGlare(rawGlare, fps) {
@@ -628,6 +822,7 @@ export class OnDeviceNivisProcessor {
         processingMs: +(performance.now() - t0).toFixed(2),
         baseline: { detected: false, bbox: null, confidence: 0, distanceM: null },
         nivis: { detected: false, bbox: null, confidence: 0, distanceM: null, ttcSec: null, modeUsed: "UNASSESSABLE", wiperRejected: false },
+        oncomingLooming: { experimental: true, lampTopology: "NONE", status: "UNASSESSABLE", tauS: null, separationPx: null, expansionPxS: null },
         enhancedLuma: curr,
       };
     }
@@ -789,6 +984,12 @@ export class OnDeviceNivisProcessor {
       nivis = this._detectNivis1DParity(this.deglared, stacked, glareIndex, isDay, sensorTier, weather, fps, hf);
     }
 
+    const oncomingLooming = this.loomingEstimator.update(curr, w, h, {
+      horizonFrac: hf,
+      fps,
+      isDaytime: isDay,
+    });
+
     return {
       glareIndex,
       rawGlareIndex: +rawGlare.toFixed(3),
@@ -802,6 +1003,7 @@ export class OnDeviceNivisProcessor {
       processingMs: +(performance.now() - t0).toFixed(2),
       baseline,
       nivis,
+      oncomingLooming,
       enhancedLuma: this.deglared,
     };
   }

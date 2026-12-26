@@ -39,9 +39,179 @@ class FrameDetection:
     laplacian_var: float
     frame_std: float
     processing_ms: float
+    oncoming_looming: Optional[dict] = None
 
     def to_dict(self) -> dict:
         return asdict(self)
+
+
+class OncomingHeadlightLoomingEstimator:
+    """
+    Experimental / Future-Scope Diagnostic (Lee 1976 Optical Looming, tau = s / s_dot):
+    - Segments saturated oncoming headlight cores in the upper horizon band.
+    - Classifies PAIRED_ONCOMING vs SINGLE_LAMP_AMBIGUOUS (two-wheeler / one-eyed truck)
+      vs BLOOM_MERGED (fused LED glare cores).
+    - Computes projective closing time tau = s / s_dot when paired lamps expand smoothly,
+      explicitly flagging shake/bloom uncertainty. Strictly diagnostic: never alters V_advisory.
+    """
+
+    NOTE = "Future-scope diagnostic only (requires 30 FPS night highway calibration; does not alter V_advisory)"
+
+    def __init__(self):
+        self.prev_sep_px: Optional[float] = None
+        self.smoothed_tau: Optional[float] = None
+
+    def reset(self) -> None:
+        self.prev_sep_px = None
+        self.smoothed_tau = None
+
+    def _result(
+        self,
+        lamp_topology: str,
+        status: str,
+        tau_s: Optional[float] = None,
+        separation_px: Optional[float] = None,
+        expansion_px_s: Optional[float] = None,
+        note: Optional[str] = None,
+    ) -> dict:
+        return {
+            "experimental": True,
+            "lamp_topology": lamp_topology,
+            "status": status,
+            "tau_s": tau_s,
+            "separation_px": separation_px,
+            "expansion_px_s": expansion_px_s,
+            "note": note or self.NOTE,
+        }
+
+    def update(
+        self,
+        luma: np.ndarray,
+        horizon_frac: float = 0.43,
+        fps: float = 15.0,
+        is_daytime: bool = False,
+    ) -> dict:
+        h, w = luma.shape
+        hf = max(0.35, min(0.65, float(horizon_frac)))
+        scale = w / 320.0
+        x0 = int(w * 0.05)
+        x1 = int(w * 0.72)
+        y0 = int(h * max(0.18, hf - 0.14))
+        y1 = int(h * min(0.76, hf + 0.24))
+
+        if is_daytime or x1 <= x0 + 4 or y1 <= y0 + 2:
+            self.reset()
+            return self._result("NONE", "CLEAR")
+
+        band = luma[y0:y1, x0:x1]
+        col_idx = np.argmax(band, axis=0)
+        col_max = band[col_idx, np.arange(band.shape[1])]
+        col_y = col_idx + y0
+
+        min_run = max(2, int(round(2.0 * scale)))
+        runs: list[dict] = []
+        n_cols = len(col_max)
+        i = 0
+        while i < n_cols:
+            if col_max[i] >= 242.0:
+                start = i
+                peak_v = float(col_max[i])
+                peak_i = i
+                while i < n_cols and col_max[i] >= 242.0:
+                    if col_max[i] > peak_v:
+                        peak_v = float(col_max[i])
+                        peak_i = i
+                    i += 1
+                width = i - start
+                if width >= min_run:
+                    runs.append(
+                        {
+                            "cx": x0 + 0.5 * (start + (i - 1)),
+                            "cy": float(col_y[peak_i]),
+                            "width": width,
+                            "peak": peak_v,
+                        }
+                    )
+            else:
+                i += 1
+
+        if len(runs) == 0:
+            self.reset()
+            return self._result("NONE", "CLEAR")
+
+        if len(runs) == 1:
+            self.reset()
+            if runs[0]["width"] >= max(18, int(round(24.0 * scale))):
+                return self._result(
+                    "BLOOM_MERGED",
+                    "UNRELIABLE_BLOOM",
+                    note="LED/glare bloom merged oncoming lamp cores (future scope: 30 FPS calibration)",
+                )
+            return self._result(
+                "SINGLE_LAMP_AMBIGUOUS",
+                "SINGLE_LAMP_AMBIGUOUS",
+                note="Single oncoming lamp: two-wheeler vs one-eyed truck ambiguity (pair tau unavailable)",
+            )
+
+        max_dy = max(10.0, round(12.0 * scale))
+        min_sep = max(5.0, round(5.0 * scale))
+        max_sep = w * 0.55
+        best_pair = None
+        best_rank = (-1.0, float("inf"))
+        for a_i in range(len(runs)):
+            for b_i in range(a_i + 1, len(runs)):
+                a, b = runs[a_i], runs[b_i]
+                dy = abs(a["cy"] - b["cy"])
+                sep = abs(b["cx"] - a["cx"])
+                if dy <= max_dy and min_sep <= sep <= max_sep:
+                    rank = (a["peak"] + b["peak"], -dy)
+                    if rank > best_rank:
+                        best_rank = rank
+                        best_pair = (a, b, sep)
+
+        if best_pair is None:
+            self.reset()
+            return self._result(
+                "SINGLE_LAMP_AMBIGUOUS",
+                "SINGLE_LAMP_AMBIGUOUS",
+                note="Unaligned oncoming light sources: pair tau unavailable",
+            )
+
+        sep_px = round(float(best_pair[2]), 2)
+        if self.prev_sep_px is None:
+            self.prev_sep_px = sep_px
+            self.smoothed_tau = None
+            return self._result("PAIRED_ONCOMING", "PAIRED_ACQUIRING", None, sep_px, 0.0)
+
+        delta = sep_px - self.prev_sep_px
+        if abs(delta) > 0.35 * max(sep_px, self.prev_sep_px):
+            self.prev_sep_px = sep_px
+            self.smoothed_tau = None
+            return self._result(
+                "PAIRED_ONCOMING",
+                "UNRELIABLE_SHAKE",
+                None,
+                sep_px,
+                None,
+                note="Sudden lamp separation jump (bump/shake or new vehicle) - tau suppressed",
+            )
+
+        dt_s = 1.0 / max(1.0, float(fps))
+        ds_dt = delta / dt_s
+        self.prev_sep_px = sep_px
+        if ds_dt > 0.5 * scale:
+            raw_tau = max(0.3, min(25.0, sep_px / ds_dt))
+            self.smoothed_tau = raw_tau if self.smoothed_tau is None else (0.45 * raw_tau + 0.55 * self.smoothed_tau)
+            return self._result(
+                "PAIRED_ONCOMING",
+                "TRACKING_EXPERIMENTAL",
+                round(self.smoothed_tau, 2),
+                sep_px,
+                round(ds_dt, 2),
+            )
+
+        self.smoothed_tau = None
+        return self._result("PAIRED_ONCOMING", "PAIRED_STEADY", None, sep_px, round(ds_dt, 2))
 
 
 def to_luminance(rgb: np.ndarray) -> np.ndarray:
@@ -247,6 +417,7 @@ class NivisVisionEngine:
         self.prev_width_px: Optional[float] = None
         self.persist_count: int = 0
         self.smoothed_glare: float = 0.0
+        self.looming_estimator = OncomingHeadlightLoomingEstimator()
         self._cached_lane_mask: Optional[np.ndarray] = None
         self._cached_key: Optional[tuple[int, int, float]] = None
 
@@ -256,6 +427,7 @@ class NivisVisionEngine:
         self.prev_width_px = None
         self.persist_count = 0
         self.smoothed_glare = 0.0
+        self.looming_estimator.reset()
 
     def _lane_mask(self, h: int, w: int, horizon_frac: float) -> np.ndarray:
         key = (h, w, round(horizon_frac, 3))
@@ -333,6 +505,7 @@ class NivisVisionEngine:
         # 4. Fast Glare Veil Subtraction + Asymmetric Human Glare Recovery
         raw_glare, veil, road_contrast, is_day = estimate_glare_and_veil_fast(stacked)
         glare_idx = self._update_asymmetric_glare(raw_glare)
+        looming_diag = self.looming_estimator.update(luma, horizon_frac=hf, fps=self.fps, is_daytime=is_day)
         alpha = 0.85 if sensor_tier == "tier1_phone_rgb" else 0.45
         deglared = np.clip(stacked - alpha * veil, 0.0, 255.0)
 
@@ -410,6 +583,7 @@ class NivisVisionEngine:
                     road_contrast=round(road_contrast, 3), pitch_shift_px=pitch_shift,
                     unassessable=False, unassessable_reason=None,
                     laplacian_var=lap_v, frame_std=f_std, processing_ms=round(dt_ms, 2),
+                    oncoming_looming=looming_diag,
                 )
                 return (det, deglared) if return_deglared else det
         else:
@@ -424,5 +598,6 @@ class NivisVisionEngine:
             road_contrast=round(road_contrast, 3), pitch_shift_px=pitch_shift,
             unassessable=False, unassessable_reason=None,
             laplacian_var=lap_v, frame_std=f_std, processing_ms=round(dt_ms, 2),
+            oncoming_looming=looming_diag,
         )
         return (det, deglared) if return_deglared else det
