@@ -1,5 +1,5 @@
 const CACHE_PREFIX = "nivis-";
-const CACHE_NAME = "nivis-v21-map-cache-fix";
+const CACHE_NAME = "nivis-v22-corridor-empty-persist";
 const ASSETS = [
   "/",
   "/index.html",

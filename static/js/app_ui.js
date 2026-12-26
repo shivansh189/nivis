@@ -35,17 +35,20 @@ function readPersistedCorridors() {
   try {
     if (typeof localStorage !== "undefined") {
       const raw = localStorage.getItem(CORRIDORS_CACHE_KEY);
-      if (raw) {
+      if (raw !== null) {
         const parsed = JSON.parse(raw);
         if (Array.isArray(parsed)) {
-          return parsed.filter((c) => c && typeof c === "object" && !Array.isArray(c));
+          return {
+            hasCache: true,
+            corridors: parsed.filter((c) => c && typeof c === "object" && !Array.isArray(c)),
+          };
         }
       }
     }
   } catch {
     // Ignore storage read or JSON parse errors
   }
-  return [];
+  return { hasCache: false, corridors: [] };
 }
 
 function loadOfflineGeofenceCorridors({ allowEmbeddedFallback = true } = {}) {
@@ -56,8 +59,8 @@ function loadOfflineGeofenceCorridors({ allowEmbeddedFallback = true } = {}) {
     return cachedCorridors;
   }
   const persisted = readPersistedCorridors();
-  if (persisted.length > 0) {
-    return persisted;
+  if (persisted.hasCache) {
+    return persisted.corridors;
   }
   return allowEmbeddedFallback ? OFFLINE_SANJAYA_BLACKSPOTS : [];
 }
@@ -67,7 +70,7 @@ function saveOfflineGeofenceCorridors(list) {
   try {
     if (typeof localStorage !== "undefined") {
       if (list.length === 0) {
-        localStorage.removeItem(CORRIDORS_CACHE_KEY);
+        localStorage.setItem(CORRIDORS_CACHE_KEY, "[]");
         return;
       }
       const compact = list.slice(0, 120).map((c) => ({

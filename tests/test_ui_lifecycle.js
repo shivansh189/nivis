@@ -14,7 +14,7 @@ const appUiSrcRaw = readRepoFile("static/js/app_ui.js");
 const swSrc = readRepoFile("static/sw.js");
 const cssSrc = readRepoFile("static/css/styles.css");
 
-const EXPECTED_SW_CACHE = "nivis-v21-map-cache-fix";
+const EXPECTED_SW_CACHE = "nivis-v22-corridor-empty-persist";
 
 // 0. Unsafe DOM sink scan
 for (const [name, src] of [
@@ -975,10 +975,44 @@ const flush = async () => {
         },
       });
       await vm.runInContext("initOrRefreshMap()", a.sandbox);
-      assert.strictEqual(ls.has("nivis_corridors_cache"), false, "Empty authoritative response must clear persisted cache");
+      assert.strictEqual(ls.getItem("nivis_corridors_cache"), "[]", "Empty authoritative response must persist literal [] marker");
       assert.deepStrictEqual(vm.runInContext("cachedCorridors", a.sandbox), []);
       assert.deepStrictEqual(vm.runInContext("loadOfflineGeofenceCorridors()", a.sandbox), []);
       assert.strictEqual(a.elements.get("mapEmptyOverlay").hidden, false);
+
+      // 1b. Reload simulation with persisted "[]" + offline startup: Live geofencing must NOT resurrect embedded baseline
+      const reloadedEmpty = makeAppContext({
+        localStorage: ls,
+        fetchHandler: async () => ({ ok: false, status: 0, json: async () => ({}) }),
+      });
+      await vm.runInContext("initOrRefreshMap()", reloadedEmpty.sandbox);
+      assert.deepStrictEqual(vm.runInContext("loadOfflineGeofenceCorridors()", reloadedEmpty.sandbox), [], "Reloaded offline Live geofencing must stay empty after authoritative []");
+      assert.strictEqual(vm.runInContext("cachedCorridors.length", reloadedEmpty.sandbox), 0);
+      assert.strictEqual(reloadedEmpty.elements.get("mapEmptyOverlay").hidden, false);
+
+      // 1c. Missing storage key on first-run offline startup still uses embedded baseline for Live geofencing
+      const freshNoKey = makeAppContext({
+        localStorage: makeStore(),
+        fetchHandler: async () => ({ ok: false, status: 0, json: async () => ({}) }),
+      });
+      assert.strictEqual(
+        vm.runInContext("loadOfflineGeofenceCorridors().length", freshNoKey.sandbox),
+        vm.runInContext("OFFLINE_SANJAYA_BLACKSPOTS.length", freshNoKey.sandbox),
+        "Missing storage key must still fall back to OFFLINE_SANJAYA_BLACKSPOTS"
+      );
+
+      // 1d. Corrupt storage JSON safely falls back to embedded baseline for Live and empty for Map
+      const corruptApp = makeAppContext({
+        localStorage: makeStore({ nivis_corridors_cache: "{not-json" }),
+        fetchHandler: async () => ({ ok: false, status: 0, json: async () => ({}) }),
+      });
+      await vm.runInContext("initOrRefreshMap()", corruptApp.sandbox);
+      assert.strictEqual(vm.runInContext("cachedCorridors.length", corruptApp.sandbox), 0);
+      assert.strictEqual(
+        vm.runInContext("loadOfflineGeofenceCorridors().length", corruptApp.sandbox),
+        vm.runInContext("OFFLINE_SANJAYA_BLACKSPOTS.length", corruptApp.sandbox),
+        "Corrupt cache JSON must retain safe embedded fallback"
+      );
     }
 
     // 2. Failed HTTP & invalid payload preserve persisted cache and restore it on startup
