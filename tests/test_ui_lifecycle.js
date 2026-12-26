@@ -14,7 +14,7 @@ const appUiSrcRaw = readRepoFile("static/js/app_ui.js");
 const swSrc = readRepoFile("static/sw.js");
 const cssSrc = readRepoFile("static/css/styles.css");
 
-const EXPECTED_SW_CACHE = "nivis-v20-figma-final";
+const EXPECTED_SW_CACHE = "nivis-v21-map-cache-fix";
 
 // 0. Unsafe DOM sink scan
 for (const [name, src] of [
@@ -163,6 +163,9 @@ function makeAppContext(opts = {}) {
         this.children.push(c);
         return c;
       },
+      append(...c) {
+        this.children.push(...c);
+      },
       replaceChildren(...c) {
         this.children = [...c];
       },
@@ -255,6 +258,7 @@ function makeAppContext(opts = {}) {
     getElementById: (id) => makeEl(id),
     createElement: (t) => makeEl(`__tmp_${Math.random()}`, t),
     createElementNS: (_n, t) => makeEl(`__ns_${Math.random()}`, t),
+    createTextNode: (t) => ({ nodeType: 3, textContent: String(t) }),
     querySelector: (sel) => (sel === "#corridorTable tbody" ? makeEl("__corridor_tbody", "tbody") : null),
     querySelectorAll: (sel) => (sel === "nav.tabs button" ? navBtns : sel === ".tab-panel" ? tabPanels : []),
     addEventListener(t, fn) {
@@ -339,8 +343,11 @@ function makeAppContext(opts = {}) {
       return id;
     },
     cancelAnimationFrame: (id) => rafs.delete(id),
+    localStorage: opts.localStorage,
+    L: opts.L,
     fetch: async (url, init) => {
       fetchCalls.push({ url, init });
+      if (opts.fetchHandler) return opts.fetchHandler(url, init);
       if (String(url).includes("/api/sanjaya/log")) {
         return {
           ok: true,
@@ -898,6 +905,204 @@ const flush = async () => {
     assert.strictEqual(threw, true);
 
     console.log(`PASS REG: temporal reset, stale camera 15/5/2 FPS, GPS consent/coarsening, rVFC, SW (${EXPECTED_SW_CACHE}), buffer reuse, occluded, RangeError`);
+  }
+
+  // MAP: 4 Sourcery review findings (authoritative empty clears cache, failed fetch preserves cache,
+  // online->offline visibility switch, toggle-back recovery, startup cache restore, empty state, stale reqId)
+  {
+    const makeStore = (init = {}) => {
+      const m = new Map(Object.entries(init));
+      return {
+        getItem: (k) => (m.has(k) ? m.get(k) : null),
+        setItem: (k, v) => m.set(k, String(v)),
+        removeItem: (k) => m.delete(k),
+        has: (k) => m.has(k),
+      };
+    };
+    const makeMockLeaflet = () => {
+      const tileHandlers = {};
+      const markers = [];
+      const mapObj = {
+        setView() { return mapObj; },
+        invalidateSize() {},
+        removeLayer() {},
+      };
+      const tileObj = {
+        addTo() { return tileObj; },
+        on(evt, fn) { tileHandlers[evt] = fn; return tileObj; },
+      };
+      return {
+        tileHandlers,
+        markers,
+        L: {
+          map: () => mapObj,
+          tileLayer: () => tileObj,
+          circleMarker: () => {
+            const mk = { addTo() { markers.push(mk); return mk; }, bindPopup() { return mk; } };
+            return mk;
+          },
+        },
+      };
+    };
+    const sampleCorridor = {
+      id: "OD-NH16-KHD-01",
+      name: "NH-16 Khurda-Jatni",
+      district: "Khurda, Odisha",
+      road_type: "National Highway",
+      lat: 20.1825,
+      lon: 85.6168,
+      avg_night_speed_kmh: 84,
+      measured_d_vis_m: 34,
+      peak_ohi: 2.48,
+      recommended_fix: "Median screen",
+      est_fix_cost_inr: 145000,
+      severity: "CRITICAL",
+      record_type: "seeded_illustrative",
+      coordinate_source: "corridor_reference_coords",
+      is_seeded: true,
+    };
+
+    // 1. Authoritative empty response clears persisted cache & prevents resurrection via loadOfflineGeofenceCorridors
+    {
+      const ls = makeStore({ nivis_corridors_cache: JSON.stringify([sampleCorridor]) });
+      const a = makeAppContext({
+        localStorage: ls,
+        fetchHandler: async (url) => {
+          if (String(url).includes("/api/corridors")) {
+            return { ok: true, status: 200, json: async () => ({ corridors: [] }) };
+          }
+          return { ok: true, status: 200, json: async () => ({ selected_corridors: [], deferred_corridors: [], summary: {}, allocated_inr: 0, budget_inr: 500000 }) };
+        },
+      });
+      await vm.runInContext("initOrRefreshMap()", a.sandbox);
+      assert.strictEqual(ls.has("nivis_corridors_cache"), false, "Empty authoritative response must clear persisted cache");
+      assert.deepStrictEqual(vm.runInContext("cachedCorridors", a.sandbox), []);
+      assert.deepStrictEqual(vm.runInContext("loadOfflineGeofenceCorridors()", a.sandbox), []);
+      assert.strictEqual(a.elements.get("mapEmptyOverlay").hidden, false);
+    }
+
+    // 2. Failed HTTP & invalid payload preserve persisted cache and restore it on startup
+    {
+      const ls = makeStore({ nivis_corridors_cache: JSON.stringify([sampleCorridor]) });
+      let mode = "fail";
+      const a = makeAppContext({
+        localStorage: ls,
+        fetchHandler: async (url) => {
+          if (String(url).includes("/api/corridors")) {
+            if (mode === "fail") return { ok: false, status: 500, json: async () => ({}) };
+            if (mode === "invalid") return { ok: true, status: 200, json: async () => ({ corridors: null }) };
+          }
+          return { ok: false, status: 500, json: async () => ({}) };
+        },
+      });
+      await vm.runInContext("initOrRefreshMap()", a.sandbox);
+      assert.strictEqual(ls.has("nivis_corridors_cache"), true, "Failed API must preserve persisted cache");
+      assert.strictEqual(vm.runInContext("cachedCorridors.length", a.sandbox), 1, "Startup API failure must restore cached corridors");
+      assert.strictEqual(a.elements.get("mapEmptyOverlay").hidden, true, "Restored cache must hide empty overlay");
+      assert.ok(a.elements.get("mapProvenancePill").textContent.includes("OFFLINE CACHE"));
+      assert.ok(a.elements.get("offlineCorridorSvg").children.some((n) => n.attributes && n.attributes.class === "offline-pt"), "Offline SVG must render cached corridor marker");
+
+      mode = "invalid";
+      await vm.runInContext("initOrRefreshMap()", a.sandbox);
+      assert.strictEqual(ls.has("nivis_corridors_cache"), true, "Invalid API payload must preserve persisted cache");
+      assert.strictEqual(vm.runInContext("cachedCorridors.length", a.sandbox), 1);
+    }
+
+    // 3 & 4. Online mode -> API failure switches visibility to offline; user click toggles back to online without sticking
+    {
+      const ml = makeMockLeaflet();
+      let failCorridors = false;
+      const ls = makeStore();
+      const a = makeAppContext({
+        localStorage: ls,
+        L: ml.L,
+        fetchHandler: async (url) => {
+          if (String(url).includes("/api/corridors")) {
+            if (failCorridors) return { ok: false, status: 500, json: async () => ({}) };
+            return { ok: true, status: 200, json: async () => ({ corridors: [sampleCorridor] }) };
+          }
+          return { ok: true, status: 200, json: async () => ({ selected_corridors: [], deferred_corridors: [], summary: { selected_count: 0, total_candidates: 0, avg_fatal_risk_drop_pct: 0 }, allocated_inr: 0, budget_inr: 500000 }) };
+        },
+      });
+      const settle = async () => {
+        for (let i = 0; i < 4; i++) await flush();
+      };
+      // Switch from default offline -> online
+      a.elements.get("btnToggleOfflineMap").click();
+      await settle();
+      assert.strictEqual(a.elements.get("sanjayaMap").style.display, "block");
+      assert.strictEqual(a.elements.get("offlineMapWrap").style.display, "none");
+      assert.strictEqual(a.elements.get("btnToggleOfflineMap").attributes["aria-checked"], "false");
+
+      // API failure while online -> must hide Leaflet and show offline SVG + check switch
+      failCorridors = true;
+      await vm.runInContext("initOrRefreshMap()", a.sandbox);
+      assert.strictEqual(a.elements.get("sanjayaMap").style.display, "none", "API failure must hide sanjayaMap");
+      assert.strictEqual(a.elements.get("offlineMapWrap").style.display, "block", "API failure must show offlineMapWrap");
+      assert.strictEqual(a.elements.get("btnToggleOfflineMap").attributes["aria-checked"], "true");
+
+      // API recovers; single user click must toggle cleanly back to online (not stuck!)
+      failCorridors = false;
+      a.elements.get("btnToggleOfflineMap").click();
+      await settle();
+      assert.strictEqual(a.elements.get("sanjayaMap").style.display, "block", "Single click after fallback must return online");
+      assert.strictEqual(a.elements.get("offlineMapWrap").style.display, "none");
+      assert.strictEqual(a.elements.get("btnToggleOfflineMap").attributes["aria-checked"], "false");
+
+      // 3 tile errors -> automatic fallback; single click retries online cleanly
+      ml.tileHandlers.tileerror();
+      ml.tileHandlers.tileerror();
+      ml.tileHandlers.tileerror();
+      assert.strictEqual(a.elements.get("sanjayaMap").style.display, "none");
+      assert.strictEqual(a.elements.get("offlineMapWrap").style.display, "block");
+      assert.strictEqual(a.elements.get("btnToggleOfflineMap").attributes["aria-checked"], "true");
+      a.elements.get("btnToggleOfflineMap").click();
+      await settle();
+      assert.strictEqual(a.elements.get("sanjayaMap").style.display, "block");
+      assert.strictEqual(a.elements.get("btnToggleOfflineMap").attributes["aria-checked"], "false");
+    }
+
+    // 6. No cached records on API failure -> empty-state route + overlay shown
+    {
+      const ls = makeStore();
+      const a = makeAppContext({
+        localStorage: ls,
+        fetchHandler: async () => ({ ok: false, status: 0, json: async () => ({}) }),
+      });
+      await vm.runInContext("initOrRefreshMap()", a.sandbox);
+      assert.strictEqual(vm.runInContext("cachedCorridors.length", a.sandbox), 0);
+      assert.strictEqual(a.elements.get("mapEmptyOverlay").hidden, false);
+      assert.strictEqual(a.elements.get("mapProvenancePill").textContent, "API UNAVAILABLE");
+      assert.strictEqual(a.elements.get("offlineCorridorSvg").children.some((n) => n.attributes && n.attributes.class === "offline-pt"), false);
+    }
+
+    // 7. Stale request ID cannot overwrite newer map state
+    {
+      const ls = makeStore();
+      const resolvers = [];
+      const a = makeAppContext({
+        localStorage: ls,
+        fetchHandler: (url) => {
+          if (String(url).includes("/api/corridors")) {
+            return new Promise((res) => resolvers.push(res));
+          }
+          return Promise.resolve({ ok: true, status: 200, json: async () => ({ selected_corridors: [], deferred_corridors: [], summary: { selected_count: 0, total_candidates: 0, avg_fatal_risk_drop_pct: 0 }, allocated_inr: 0, budget_inr: 500000 }) });
+        },
+      });
+      const p1 = vm.runInContext("initOrRefreshMap()", a.sandbox); // older
+      vm.runInContext("inFlightGets.clear()", a.sandbox); // force a distinct second request
+      const p2 = vm.runInContext("initOrRefreshMap()", a.sandbox); // newer
+      resolvers[1]({ ok: true, status: 200, json: async () => ({ corridors: [sampleCorridor] }) });
+      await p2;
+      assert.strictEqual(vm.runInContext("cachedCorridors.length", a.sandbox), 1);
+      // Stale older response returns empty — must be ignored!
+      resolvers[0]({ ok: true, status: 200, json: async () => ({ corridors: [] }) });
+      await p1;
+      assert.strictEqual(vm.runInContext("cachedCorridors.length", a.sandbox), 1, "Stale reqId must not overwrite newer map state");
+      assert.strictEqual(ls.has("nivis_corridors_cache"), true, "Stale reqId must not clear persisted cache");
+    }
+
+    console.log("PASS MAP: authoritative empty clear, fail/invalid preserve, online->offline switch, toggle-back, cache restore, empty state, stale reqId");
   }
 
   await flush();

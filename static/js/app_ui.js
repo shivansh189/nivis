@@ -29,32 +29,58 @@ const lastGeofenceAlertById = new Map();
 let activeGeofenceAlert = null;
 const CORRIDORS_CACHE_KEY = "nivis_corridors_cache";
 
-function loadOfflineGeofenceCorridors() {
-  if (Array.isArray(cachedCorridors) && cachedCorridors.length > 0) {
-    return cachedCorridors;
-  }
+let hasAuthoritativeCorridors = false;
+
+function readPersistedCorridors() {
   try {
     if (typeof localStorage !== "undefined") {
       const raw = localStorage.getItem(CORRIDORS_CACHE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        if (Array.isArray(parsed)) {
+          return parsed.filter((c) => c && typeof c === "object" && !Array.isArray(c));
+        }
       }
     }
   } catch {
-    // Fallback to embedded Odisha corridors
+    // Ignore storage read or JSON parse errors
   }
-  return OFFLINE_SANJAYA_BLACKSPOTS;
+  return [];
+}
+
+function loadOfflineGeofenceCorridors({ allowEmbeddedFallback = true } = {}) {
+  if (hasAuthoritativeCorridors) {
+    return Array.isArray(cachedCorridors) ? cachedCorridors : [];
+  }
+  if (Array.isArray(cachedCorridors) && cachedCorridors.length > 0) {
+    return cachedCorridors;
+  }
+  const persisted = readPersistedCorridors();
+  if (persisted.length > 0) {
+    return persisted;
+  }
+  return allowEmbeddedFallback ? OFFLINE_SANJAYA_BLACKSPOTS : [];
 }
 
 function saveOfflineGeofenceCorridors(list) {
-  if (!Array.isArray(list) || list.length === 0) return;
+  if (!Array.isArray(list)) return;
   try {
     if (typeof localStorage !== "undefined") {
+      if (list.length === 0) {
+        localStorage.removeItem(CORRIDORS_CACHE_KEY);
+        return;
+      }
       const compact = list.slice(0, 120).map((c) => ({
         id: c.id,
         name: c.name,
         district: c.district,
+        road_type: c.road_type,
+        avg_night_speed_kmh: c.avg_night_speed_kmh,
+        recommended_fix: c.recommended_fix,
+        est_fix_cost_inr: c.est_fix_cost_inr,
+        severity: c.severity,
+        record_type: c.record_type,
+        coordinate_source: c.coordinate_source,
         lat: c.lat,
         lon: c.lon,
         peak_ohi: c.peak_ohi,
@@ -154,7 +180,9 @@ let activeVideoObjectUrl = null;
 let latestMetrics = null;
 let sanjayaMap = null;
 let sanjayaMarkers = [];
+let sanjayaTileErrs = 0;
 let forceOfflineMap = true;
+let effectiveOfflineMap = true;
 let mapRefreshSeq = 0;
 let isLoggingSanjaya = false;
 let pendingLogPayload = null;
@@ -883,9 +911,9 @@ document.addEventListener("fullscreenchange", () => {
   }
 });
 
-// Offline Map toggle button
+// Offline Map toggle button (flip from currently visible effective mode so fallback never sticks)
 document.getElementById("btnToggleOfflineMap").addEventListener("click", () => {
-  forceOfflineMap = !forceOfflineMap;
+  forceOfflineMap = !effectiveOfflineMap;
   initOrRefreshMap();
 });
 
@@ -2300,16 +2328,26 @@ function buildPopupNode(c) {
   return box;
 }
 
+function applyMapVisibility(useOffline) {
+  const mapDiv = document.getElementById("sanjayaMap");
+  const offWrap = document.getElementById("offlineMapWrap");
+  if (mapDiv) mapDiv.style.display = useOffline ? "none" : "block";
+  if (offWrap) offWrap.style.display = useOffline ? "block" : "none";
+}
+
 function syncOfflineMapUi({ useOffline, tileFailed = false, apiError = false } = {}) {
+  const offline = Boolean(useOffline);
+  effectiveOfflineMap = offline;
+  applyMapVisibility(offline);
   const toggleBtn = document.getElementById("btnToggleOfflineMap");
   if (toggleBtn) {
-    toggleBtn.classList.toggle("is-on", Boolean(useOffline));
-    toggleBtn.setAttribute("aria-checked", useOffline ? "true" : "false");
+    toggleBtn.classList.toggle("is-on", offline);
+    toggleBtn.setAttribute("aria-checked", offline ? "true" : "false");
   }
   const statusEl = document.getElementById("mapStatusIndicator");
   const statusText = document.getElementById("mapStatusText");
   if (statusEl) {
-    statusEl.classList.toggle("is-online", !useOffline && !tileFailed && !apiError);
+    statusEl.classList.toggle("is-online", !offline && !tileFailed && !apiError);
     statusEl.classList.toggle("is-error", Boolean(apiError));
   }
   if (statusText) {
@@ -2317,7 +2355,7 @@ function syncOfflineMapUi({ useOffline, tileFailed = false, apiError = false } =
       statusText.textContent = "Offline · Corridor API unreachable";
     } else if (tileFailed) {
       statusText.textContent = "Offline · Tiles unavailable (SVG fallback)";
-    } else if (useOffline) {
+    } else if (offline) {
       statusText.textContent = "Offline · SVG fallback";
     } else {
       statusText.textContent = "Online · Leaflet map";
@@ -2679,28 +2717,54 @@ async function initOrRefreshMap() {
   }
   const result = await dedupedGetJson("/api/corridors", { timeoutMs: 8000, maxRetries: 2 });
   if (reqId !== mapRefreshSeq) return;
-  if (!result.ok) {
-    syncOfflineMapUi({ useOffline: true, apiError: true });
-    if (provPill) {
-      provPill.textContent = "API UNAVAILABLE";
-      provPill.className = "pill danger";
+  if (!result.ok || !Array.isArray(result.data?.corridors)) {
+    const msg = result.status
+      ? `Corridor data unavailable (HTTP ${result.status}).`
+      : !result.ok
+        ? "Offline: corridor audit API unreachable."
+        : "Corridor data unavailable (invalid response).";
+    if (cachedCorridors.length === 0 && !hasAuthoritativeCorridors) {
+      const restored = loadOfflineGeofenceCorridors({ allowEmbeddedFallback: false });
+      if (restored.length > 0) {
+        cachedCorridors = restored;
+      }
     }
-    if (cachedCorridors.length === 0) {
-      const msg = result.status
-        ? `Corridor data unavailable (HTTP ${result.status}).`
-        : "Offline: corridor audit API unreachable.";
+    syncOfflineMapUi({ useOffline: true, apiError: true });
+    renderOfflineCorridorSvg(cachedCorridors);
+    if (cachedCorridors.length > 0) {
+      if (emptyOverlay) emptyOverlay.hidden = true;
+      if (provPill) {
+        provPill.textContent = `OFFLINE CACHE · ${cachedCorridors.length} CORRIDOR(S)`;
+        provPill.className = "pill warn";
+      }
+      if (infoEl) {
+        infoEl.textContent = `${msg} Showing ${cachedCorridors.length} cached corridor(s) · Click a marker to inspect details`;
+      }
+      if (provNote) {
+        provNote.textContent = "Offline cached records · API unavailable";
+      }
+      if (prioSub) {
+        prioSub.textContent = "Showing locally cached corridor records while the API is unavailable.";
+      }
+      renderCorridorTable(cachedCorridors, corridorSearchInput ? corridorSearchInput.value : "");
+    } else {
+      if (provPill) {
+        provPill.textContent = "API UNAVAILABLE";
+        provPill.className = "pill danger";
+      }
       renderTableEmptyState(tbody, 6, msg, "Retry", () => initOrRefreshMap());
-      renderOfflineCorridorSvg([]);
       if (emptyTitle) emptyTitle.textContent = "Corridor audit API unavailable";
       if (emptyDesc) emptyDesc.textContent = msg;
       if (emptyOverlay) emptyOverlay.hidden = false;
       if (infoEl) infoEl.textContent = `${msg} Cached offline records unavailable.`;
+      if (provNote) provNote.textContent = "API unavailable · No cached records";
       if (prioSub) prioSub.textContent = "Could not load corridor evidence from the local API.";
     }
     return;
   }
 
-  const corridors = Array.isArray(result.data?.corridors) ? result.data.corridors : [];
+  const corridors = result.data.corridors;
+  hasAuthoritativeCorridors = true;
   cachedCorridors = corridors;
   saveOfflineGeofenceCorridors(corridors);
 
@@ -2744,34 +2808,26 @@ async function initOrRefreshMap() {
     }
   }
 
-  const mapDiv = document.getElementById("sanjayaMap");
-  const offWrap = document.getElementById("offlineMapWrap");
   const useOffline = forceOfflineMap || !navigator.onLine || !window.L;
 
   renderOfflineCorridorSvg(corridors);
   syncOfflineMapUi({ useOffline });
 
-  if (useOffline) {
-    if (mapDiv) mapDiv.style.display = "none";
-    if (offWrap) offWrap.style.display = "block";
-  } else {
-    if (offWrap) offWrap.style.display = "none";
-    if (mapDiv) mapDiv.style.display = "block";
+  if (!useOffline) {
+    sanjayaTileErrs = 0;
     if (!sanjayaMap && window.L) {
       sanjayaMap = L.map("sanjayaMap").setView([20.08, 85.55], 8);
       const tiles = L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png", {
         attribution: "&copy; OpenStreetMap &copy; CARTO | NIVIS Sanjaya Layer",
         maxZoom: 18,
       }).addTo(sanjayaMap);
-      let tileErrs = 0;
       tiles.on("tileload", () => {
-        tileErrs = 0;
+        sanjayaTileErrs = 0;
       });
       tiles.on("tileerror", () => {
-        tileErrs++;
-        if (tileErrs >= 3) {
-          if (mapDiv) mapDiv.style.display = "none";
-          if (offWrap) offWrap.style.display = "block";
+        if (effectiveOfflineMap) return;
+        sanjayaTileErrs++;
+        if (sanjayaTileErrs >= 3) {
           syncOfflineMapUi({ useOffline: true, tileFailed: true });
         }
       });
@@ -2780,7 +2836,9 @@ async function initOrRefreshMap() {
       provNote.textContent = "External basemap tiles may require a CARTO API key · SVG fallback available";
     }
     if (sanjayaMap) {
-      setTimeout(() => sanjayaMap.invalidateSize(), 150);
+      setTimeout(() => {
+        if (!effectiveOfflineMap && sanjayaMap) sanjayaMap.invalidateSize();
+      }, 150);
       sanjayaMarkers.forEach((m) => sanjayaMap.removeLayer(m));
       sanjayaMarkers = [];
       corridors.forEach((c) => {

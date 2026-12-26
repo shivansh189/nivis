@@ -1,5 +1,5 @@
 const CACHE_PREFIX = "nivis-";
-const CACHE_NAME = "nivis-v20-figma-final";
+const CACHE_NAME = "nivis-v21-map-cache-fix";
 const ASSETS = [
   "/",
   "/index.html",
