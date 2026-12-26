@@ -382,6 +382,76 @@ class TestBackendHardeningHTTP(unittest.TestCase):
             self.assertEqual(props["estimated_fix_cost_inr"], 85000)
             self.assertNotIn("resurface", props["recommended_low_cost_fix"])
 
+    def test_unqualified_live_gps_near_miss_cannot_trigger_geofence(self):
+        # Stationary (speed=0) or coarse GPS (accuracy > 25 m) near-miss must NOT trigger geofence alerts
+        far_lat, far_lon = 21.100, 86.100
+        stationary = _live_gps_payload("unq-stationary", lat=far_lat, lon=far_lon, ohi=1.9, speed_kmh=0.0, gps_accuracy_m=6.0)
+        stationary.update(road_roughness_index=0.6, harsh_brake_g=0.5)
+        r1, b1 = self._request("POST", "/api/sanjaya/log", stationary)
+        self.assertEqual(r1.status, 200)
+        ev1 = json.loads(b1)["event"]
+        self.assertFalse(ev1["proactive_near_miss"])
+        self.assertFalse(ev1["geofence_qualified"])
+
+        coarse = _live_gps_payload("unq-coarse", lat=21.200, lon=86.200, ohi=1.9, speed_kmh=65.0, gps_accuracy_m=45.0)
+        coarse.update(road_roughness_index=0.6, harsh_brake_g=0.5)
+        r2, b2 = self._request("POST", "/api/sanjaya/log", coarse)
+        self.assertEqual(r2.status, 200)
+        ev2 = json.loads(b2)["event"]
+        self.assertFalse(ev2["proactive_near_miss"])
+        self.assertFalse(ev2["geofence_qualified"])
+
+        # Neither unqualified observation produces a geofence alert
+        rg1, bg1 = self._request("GET", f"/api/sanjaya/geofence?lat={far_lat}&lon={far_lon}&radius_m=500")
+        rg2, bg2 = self._request("GET", "/api/sanjaya/geofence?lat=21.200&lon=86.200&radius_m=500")
+        self.assertEqual((rg1.status, rg2.status), (200, 200))
+        self.assertFalse(json.loads(bg1)["active"])
+        self.assertFalse(json.loads(bg2)["active"])
+
+        # A qualified live-GPS near-miss (speed > 0, acc <= 25 m, ohi > 1.15) DOES trigger geofence
+        qual = _live_gps_payload("qual-nm", lat=21.300, lon=86.300, ohi=1.9, speed_kmh=70.0, gps_accuracy_m=8.0)
+        qual.update(road_roughness_index=0.6, harsh_brake_g=0.5)
+        r3, b3 = self._request("POST", "/api/sanjaya/log", qual)
+        self.assertEqual(r3.status, 200)
+        ev3 = json.loads(b3)["event"]
+        self.assertTrue(ev3["proactive_near_miss"])
+        self.assertTrue(ev3["geofence_qualified"])
+        rg3, bg3 = self._request("GET", "/api/sanjaya/geofence?lat=21.300&lon=86.300&radius_m=500")
+        self.assertEqual(rg3.status, 200)
+        self.assertTrue(json.loads(bg3)["active"])
+
+    def test_out_of_order_passes_sorted_chronologically(self):
+        # Simulate later observation acquiring STATE_LOCK before earlier observation (>= 60 s apart)
+        from datetime import datetime, timezone
+        late = _live_gps_payload("late-pass", lat=20.201, lon=85.701, ohi=1.7)
+        early = _live_gps_payload("early-pass", lat=20.200, lon=85.700, ohi=1.9)
+        t_late = datetime(2026, 12, 26, 10, 1, 10, tzinfo=timezone.utc)
+        t_early = datetime(2026, 12, 26, 10, 0, 0, tzinfo=timezone.utc)
+        clock = [2070.0]
+        now_dt = [t_late]
+
+        class _FakeDatetime(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return now_dt[0]
+
+        with mock.patch.object(app.time, "monotonic", side_effect=lambda: clock[0]), \
+             mock.patch.object(app, "datetime", _FakeDatetime):
+            r1, _ = self._request("POST", "/api/sanjaya/log", late)
+            self.assertEqual(r1.status, 200)
+            clock[0] = 2000.0
+            now_dt[0] = t_early
+            r2, b2 = self._request("POST", "/api/sanjaya/log", early)
+            self.assertEqual(r2.status, 200)
+            ev = json.loads(b2)["event"]
+            # Primary coordinates and chronology must follow observation timestamp, not lock order
+            self.assertEqual((ev["lat"], ev["lon"]), (20.2, 85.7))
+            self.assertEqual(ev["name"], "Live Pass early-pass")
+            self.assertEqual(ev["first_observed_utc"], t_early.isoformat())
+            self.assertEqual(ev["last_observed_utc"], t_late.isoformat())
+            self.assertEqual(ev["pass_count"], 2)
+            self.assertEqual(ev["consensus_status"], CONSENSUS_CONFIRMED)
+
     def test_two_pass_consensus_promotion_and_revoke_demotion(self):
         clock = [2000.0]
         with mock.patch.object(app.time, "monotonic", side_effect=lambda: clock[0]):

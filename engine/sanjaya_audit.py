@@ -588,6 +588,27 @@ def find_nearest_blackspot(
         plat, plon = pt.get("lat"), pt.get("lon")
         if not (isinstance(plat, (int, float)) and isinstance(plon, (int, float)) and math.isfinite(plat) and math.isfinite(plon)):
             continue
+        is_seeded = bool(pt.get("is_seeded", False)) or pt.get("record_type") == "seeded_illustrative"
+        if not is_seeded:
+            if pt.get("geofence_qualified") is False:
+                continue
+            rec_type = pt.get("record_type")
+            coord_src = pt.get("coordinate_source")
+            if coord_src == "demo_fallback_khurda":
+                continue
+            if isinstance(rec_type, str) and rec_type.startswith("session_logged_") and rec_type != "session_logged_live_camera":
+                continue
+            if rec_type == "session_logged_live_camera" or coord_src == "device_gps_unverified":
+                if pt.get("geofence_qualified") is not True:
+                    gps_acc = pt.get("gps_accuracy_m")
+                    spd = pt.get("avg_night_speed_kmh")
+                    dvis = pt.get("measured_d_vis_m")
+                    if not (
+                        isinstance(gps_acc, (int, float)) and math.isfinite(gps_acc) and 0 <= gps_acc <= 25
+                        and isinstance(spd, (int, float)) and math.isfinite(spd) and spd > 0
+                        and isinstance(dvis, (int, float)) and math.isfinite(dvis) and dvis > 0
+                    ):
+                        continue
         ohi = pt.get("peak_ohi")
         is_high_risk = bool(
             pt.get("proactive_near_miss")

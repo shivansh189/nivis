@@ -14,7 +14,7 @@ const appUiSrcRaw = readRepoFile("static/js/app_ui.js");
 const swSrc = readRepoFile("static/sw.js");
 const cssSrc = readRepoFile("static/css/styles.css");
 
-const EXPECTED_SW_CACHE = "nivis-v24-live-gps";
+const EXPECTED_SW_CACHE = "nivis-v25-revokes-geofence";
 
 // 0. Unsafe DOM sink scan
 for (const [name, src] of [
@@ -468,6 +468,14 @@ const flush = async () => {
     };
     fix(32, 0);
     assert.strictEqual(a.elements.get("hudSpeed").textContent, "115.2");
+    // Known built-in/seeded blackspot within 500 m MUST alert during valid live-camera GPS
+    assert.strictEqual(a.eval("Boolean(activeGeofenceAlert && activeGeofenceAlert.active)"), true);
+    assert.strictEqual(a.eval("activeGeofenceAlert.corridorId"), "OD-NH16-KHD-01");
+    // Non-live simulation logs must still be filtered out during live-camera checks
+    assert.strictEqual(a.eval('isEligibleLiveGeofenceCorridor({ is_seeded: true, id: "S1" })'), true);
+    assert.strictEqual(a.eval('isEligibleLiveGeofenceCorridor({ record_type: "session_logged_simulation", coordinate_source: "demo_fallback_khurda" })'), false);
+    assert.strictEqual(a.eval('isEligibleLiveGeofenceCorridor({ record_type: "session_logged_live_camera", coordinate_source: "device_gps_unverified", geofence_qualified: true })'), true);
+    assert.strictEqual(a.eval('isEligibleLiveGeofenceCorridor({ record_type: "session_logged_live_camera", coordinate_source: "device_gps_unverified", geofence_qualified: false })'), false);
     fix(null, 0);
     assert.strictEqual(a.eval("latestMetrics.physics.riskLevel"), "UNASSESSABLE");
     fix(10, 4000);
@@ -479,6 +487,7 @@ const flush = async () => {
     console.log("PASS live GPS, geofence and advisory bounds");
   }
   {
+    // Queue replay test: explicitly clear pendingLogPayload before second click so replay MUST come from failedLogQueue
     const a = makeAppContext({ getFrameBytes: (w, h) => makeFrameBytes(w, h, "daytime") });
     const sent = [];
     a.sandbox.crypto.randomUUID = () => "key-" + sent.length;
@@ -486,15 +495,58 @@ const flush = async () => {
       sent.push(JSON.parse(opts.body));
       return { ok: sent.length > 1, status: sent.length > 1 ? 200 : 503, json: async () => ({ total_live_logs: 1 }) };
     };
-    for (const speed of [30, 60]) {
-      a.eval(`invalidateSessionMetrics(); speedSlider.value="${speed}"; tick()`);
-      a.elements.get("btnLogSanjaya").click();
-      await flush();
-    }
+    a.eval('invalidateSessionMetrics(); speedSlider.value="30"; tick()');
+    a.elements.get("btnLogSanjaya").click();
+    await flush();
+    assert.strictEqual(sent.length, 1);
+    assert.strictEqual(a.eval("failedLogQueue.length"), 1);
+
+    a.eval('invalidateSessionMetrics(); pendingLogPayload = null; speedSlider.value="60"; tick()');
+    assert.strictEqual(a.eval("pendingLogPayload"), null);
+    assert.strictEqual(a.eval("failedLogQueue.length"), 1);
+    a.elements.get("btnLogSanjaya").click();
+    await flush();
     assert.strictEqual(sent.length, 2);
     assert.deepStrictEqual(sent[1], sent[0]);
     assert.strictEqual(a.eval("failedLogQueue.length"), 0);
-    console.log("PASS queue replay after a session change");
+    console.log("PASS queue replay from failedLogQueue after pendingLogPayload cleared");
+  }
+  {
+    // Revoke retention & retry: key stays in pendingRevokeKeys on 503 and on purged:false, clears only on purged:true
+    const a = makeAppContext({ getFrameBytes: (w, h) => makeFrameBytes(w, h, "daytime") });
+    let callNum = 0;
+    a.sandbox.fetch = async (url, opts) => {
+      callNum++;
+      if (callNum === 1) return { ok: false, status: 503, json: async () => ({ error: "unavailable" }) };
+      if (callNum === 2) return { ok: true, status: 200, json: async () => ({ status: "revoked", purged: false }) };
+      return { ok: true, status: 200, json: async () => ({ status: "revoked", purged: true }) };
+    };
+    await a.eval('revokeGpsLogOnServer("rev-key-1")');
+    assert.strictEqual(a.eval('pendingRevokeKeys.has("rev-key-1")'), true);
+    await a.eval('flushPendingRevokes()');
+    await flush();
+    assert.strictEqual(a.eval('pendingRevokeKeys.has("rev-key-1")'), true);
+    await a.eval('flushPendingRevokes()');
+    await flush();
+    assert.strictEqual(a.eval('pendingRevokeKeys.has("rev-key-1")'), false);
+    assert.strictEqual(callNum, 3);
+    console.log("PASS revoke retention & retry until server confirms purged=true");
+  }
+  {
+    // Tier 2 selection preserved across camera mode -> simulation return
+    const a = makeAppContext({ getFrameBytes: (w, h) => makeFrameBytes(w, h, "daytime") });
+    a.elements.get("tierSelect").value = "tier2_nir_850nm";
+    a.elements.get("tierSelect").dispatch("change");
+    assert.strictEqual(a.eval("getEffectiveSensorTier()"), "tier2_nir_850nm");
+    a.eval('inputMode = "camera"; updateSourceAndLogMeta();');
+    assert.strictEqual(a.elements.get("tierSelect").value, "tier2_nir_850nm");
+    assert.strictEqual(a.eval("getEffectiveSensorTier()"), "tier1_phone_rgb");
+    assert.strictEqual(a.elements.get("previewTierBadge").textContent, "TIER 1");
+    a.elements.get("btnSim").click();
+    assert.strictEqual(a.elements.get("tierSelect").value, "tier2_nir_850nm");
+    assert.strictEqual(a.eval("getEffectiveSensorTier()"), "tier2_nir_850nm");
+    assert.strictEqual(a.elements.get("previewTierBadge").textContent, "TIER 2 NIR");
+    console.log("PASS Tier 2 selection preserved across camera -> sim switch");
   }
 
   // FINDING 1: Physics-only ticks use per-tick dtS (not cumulative elapsed time)

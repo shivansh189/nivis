@@ -333,8 +333,28 @@ def _severity_from_ohi(ohi_val: float | None) -> str:
     return "HIGH" if ohi_val > 1.15 else "LOW"
 
 
+def _is_qualifying_live_gps_pass(p: dict) -> bool:
+    return (
+        bool(p.get("is_qualifying_live_gps"))
+        and (p.get("ohi") or 0) > 1.15
+        and (p.get("speed_kmh") or 0) > 0
+        and (p.get("d_vis_m") or 0) > 0
+        and p.get("gps_accuracy_m") is not None
+        and 0 <= p["gps_accuracy_m"] <= 25
+    )
+
+
+def _pass_qualifies_for_near_miss(p: dict) -> bool:
+    if not p.get("near_miss_type"):
+        return False
+    if p.get("is_qualifying_live_gps"):
+        return _is_qualifying_live_gps_pass(p)
+    return True
+
+
 def _recompute_event_from_passes_locked(event: dict, passes: list[dict]) -> None:
     """Recompute aggregate event fields and two-pass consensus tag from active non-revoked passes."""
+    passes.sort(key=lambda p: (p["mono_s"], p["utc"]))
     primary = passes[0]
     ohi_vals = [p["ohi"] for p in passes if p["ohi"] is not None]
     dvis_vals = [p["d_vis_m"] for p in passes if p["d_vis_m"] is not None]
@@ -345,26 +365,26 @@ def _recompute_event_from_passes_locked(event: dict, passes: list[dict]) -> None
     min_dvis = round(min(dvis_vals), 1) if dvis_vals else None
     avg_speed = round(sum(speed_vals) / len(speed_vals), 1) if speed_vals else None
     # A camera fix alone is not evidence of a hazard.
-    qualifying_count = sum(
-        1 for p in passes
-        if p["is_qualifying_live_gps"] and (p["ohi"] or 0) > 1.15
-        and (p["speed_kmh"] or 0) > 0 and (p["d_vis_m"] or 0) > 0
-        and p["gps_accuracy_m"] is not None and 0 <= p["gps_accuracy_m"] <= 25
-    )
+    qualifying_count = sum(1 for p in passes if _is_qualifying_live_gps_pass(p))
     consensus_status, confirmation_basis = evaluate_consensus_status(qualifying_count)
 
     event["name"] = primary["name"]
     event["district"] = primary["district"]
     event["lat"], event["lon"] = primary["lat"], primary["lon"]
-    # Keep related measurements from one surviving pass, prioritizing compound events.
+    # Keep related measurements from one surviving pass, prioritizing qualified compound near-misses.
     strongest = max(passes, key=lambda p: (
-        p.get("near_miss_type") == "COMPOUND_NEAR_MISS_GLARE_ROUGH_BRAKE",
-        bool(p.get("near_miss_type")), p["ohi"] or 0,
+        _pass_qualifies_for_near_miss(p) and p.get("near_miss_type") == "COMPOUND_NEAR_MISS_GLARE_ROUGH_BRAKE",
+        _pass_qualifies_for_near_miss(p),
+        _is_qualifying_live_gps_pass(p),
+        p["ohi"] or 0,
     ))
+    strongest_nm_ok = _pass_qualifies_for_near_miss(strongest)
     event["dominant_hazard"] = strongest["hazard"]
-    for field in ("near_miss_type", "harsh_brake_g", "pavement_roughness_index", "iri_proxy_m_per_km"):
+    event["near_miss_type"] = strongest.get("near_miss_type") if strongest_nm_ok else None
+    for field in ("harsh_brake_g", "pavement_roughness_index", "iri_proxy_m_per_km"):
         event[field] = strongest.get(field)
     event["proactive_near_miss"] = bool(event["near_miss_type"])
+    event["geofence_qualified"] = (qualifying_count > 0) if primary["is_qualifying_live_gps"] else False
     compound = event["near_miss_type"] == "COMPOUND_NEAR_MISS_GLARE_ROUGH_BRAKE"
     event["est_fix_cost_inr"] = 115000 if compound else 85000
     if compound:
@@ -377,7 +397,7 @@ def _recompute_event_from_passes_locked(event: dict, passes: list[dict]) -> None
     event["measured_d_vis_m"] = min_dvis
     event["peak_ohi"] = peak_ohi
     event["severity"] = (
-        "CRITICAL" if any(p.get("near_miss_type") and (p["ohi"] or 0) >= 1.5 for p in passes)
+        "CRITICAL" if any(_pass_qualifies_for_near_miss(p) and (p["ohi"] or 0) >= 1.5 for p in passes)
         else _severity_from_ohi(peak_ohi)
     )
     event["gps_accuracy_m"] = round(min(acc_vals), 1) if acc_vals else None
@@ -1602,8 +1622,13 @@ class NivisHandler(SimpleHTTPRequestHandler):
                     if nearby is not None:
                         existing_ev, _dist_m = nearby
                         existing_meta = EVENT_META[existing_ev["id"]]
-                        elapsed_s = now_mono - existing_meta["last_observed_mono_s"]
-                        if elapsed_s < TEMPORAL_DEDUP_WINDOW_S:
+                        existing_passes = EVENT_PASSES.get(existing_ev["id"], [])
+                        min_gap_s = (
+                            min(abs(now_mono - p["mono_s"]) for p in existing_passes)
+                            if existing_passes
+                            else abs(now_mono - existing_meta["last_observed_mono_s"])
+                        )
+                        if min_gap_s < TEMPORAL_DEDUP_WINDOW_S:
                             dup_resp = {
                                 "status": "duplicate",
                                 "duplicate": True,

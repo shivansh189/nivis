@@ -84,6 +84,8 @@ function saveOfflineGeofenceCorridors(list) {
         severity: c.severity,
         record_type: c.record_type,
         coordinate_source: c.coordinate_source,
+        gps_accuracy_m: c.gps_accuracy_m,
+        geofence_qualified: typeof c.geofence_qualified === "boolean" ? c.geofence_qualified : undefined,
         lat: c.lat,
         lon: c.lon,
         peak_ohi: c.peak_ohi,
@@ -291,14 +293,33 @@ const rulerStopTick = document.getElementById("rulerStopTick");
 const rulerStatusText = document.getElementById("rulerStatusText");
 const rulerScaleMax = document.getElementById("rulerScaleMax");
 
+function getEffectiveSensorTier() {
+  return inputMode === "camera" ? "tier1_phone_rgb" : tierSelect.value;
+}
+
+function isEligibleLiveGeofenceCorridor(c) {
+  if (!c || typeof c !== "object") return false;
+  if (c.is_seeded === true || c.record_type === "seeded_illustrative") return true;
+  if (c.geofence_qualified === false) return false;
+  if (c.record_type === "session_logged_live_camera") {
+    return c.coordinate_source === "device_gps_unverified";
+  }
+  if (typeof c.record_type === "string" && c.record_type.startsWith("session_logged_")) {
+    return false;
+  }
+  return c.coordinate_source !== "demo_fallback_khurda";
+}
+
 function updateSourceAndLogMeta() {
   const live = inputMode === "camera";
   speedSlider.disabled = live;
   scenarioSelect.disabled = live;
   tierSelect.disabled = live;
-  if (live) {
-    tierSelect.value = "tier1_phone_rgb";
-    document.getElementById("nivisTitle").textContent = "NIVIS Tier-1 Enhanced";
+  const effectiveTier = getEffectiveSensorTier();
+  const nivisTitle = document.getElementById("nivisTitle");
+  if (nivisTitle) {
+    nivisTitle.textContent =
+      effectiveTier === "tier2_nir_850nm" ? "NIVIS Tier-2 NIR (Roadmap)" : "NIVIS Tier-1 Enhanced";
   }
   if (sourceModePill) {
     if (inputMode === "camera") {
@@ -324,7 +345,7 @@ function updateSourceAndLogMeta() {
   }
   const tierBadge = document.getElementById("previewTierBadge");
   if (tierBadge && typeof tierSelect !== "undefined" && tierSelect) {
-    tierBadge.textContent = tierSelect.value === "tier2_nir_850nm" ? "TIER 2 NIR" : "TIER 1";
+    tierBadge.textContent = effectiveTier === "tier2_nir_850nm" ? "TIER 2 NIR" : "TIER 1";
   }
   if (logPreviewMeta) {
     const hasConsent = Boolean(gpsConsentCheckbox?.checked);
@@ -1343,15 +1364,132 @@ function renderTableEmptyState(tbody, colCount, message, actionLabel = null, onA
   tbody.replaceChildren(tr);
 }
 
-function revokeGpsLogOnServer(idempotencyKey) {
-  if (!idempotencyKey) return;
-  fetchWithTimeout("/api/sanjaya/revoke", {
+const PENDING_REVOKES_KEY = "nivis_pending_revokes";
+const MAX_PENDING_REVOKES = 50;
+const REVOKE_RETRY_BASE_MS = 2000;
+const REVOKE_RETRY_MAX_MS = 30000;
+const pendingRevokeKeys = new Set();
+const revokeRetryTimers = new Map();
+const revokeRetryAttempts = new Map();
+const inFlightRevokes = new Set();
+
+function loadPendingRevokeKeys() {
+  try {
+    if (typeof localStorage !== "undefined") {
+      const raw = localStorage.getItem(PENDING_REVOKES_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          for (const k of parsed) {
+            if (typeof k === "string" && k.trim()) {
+              pendingRevokeKeys.add(k.trim());
+            }
+          }
+        }
+      }
+    }
+  } catch {
+    // Ignore storage read or JSON parse errors
+  }
+}
+
+function savePendingRevokeKeys() {
+  try {
+    if (typeof localStorage !== "undefined") {
+      localStorage.setItem(PENDING_REVOKES_KEY, JSON.stringify(Array.from(pendingRevokeKeys)));
+    }
+  } catch {
+    // Ignore storage quota or private-mode errors
+  }
+}
+
+function scheduleRevokeRetry(idempotencyKey) {
+  if (!pendingRevokeKeys.has(idempotencyKey) || revokeRetryTimers.has(idempotencyKey)) return;
+  const attempt = (revokeRetryAttempts.get(idempotencyKey) || 0) + 1;
+  revokeRetryAttempts.set(idempotencyKey, attempt);
+  const delayMs = Math.min(REVOKE_RETRY_MAX_MS, REVOKE_RETRY_BASE_MS * Math.pow(2, Math.min(attempt - 1, 4)));
+  const timerId = setTimeout(() => {
+    revokeRetryTimers.delete(idempotencyKey);
+    if (pendingRevokeKeys.has(idempotencyKey)) {
+      revokeGpsLogOnServer(idempotencyKey, { isRetry: true });
+    }
+  }, delayMs);
+  if (timerId && typeof timerId.unref === "function") timerId.unref();
+  revokeRetryTimers.set(idempotencyKey, timerId);
+}
+
+function revokeGpsLogOnServer(idempotencyKey, { isRetry = false } = {}) {
+  if (typeof idempotencyKey !== "string" || !idempotencyKey.trim()) return Promise.resolve(false);
+  const key = idempotencyKey.trim();
+  if (!pendingRevokeKeys.has(key)) {
+    while (pendingRevokeKeys.size >= MAX_PENDING_REVOKES) {
+      const oldest = pendingRevokeKeys.values().next().value;
+      pendingRevokeKeys.delete(oldest);
+      const t = revokeRetryTimers.get(oldest);
+      if (t !== undefined) {
+        clearTimeout(t);
+        revokeRetryTimers.delete(oldest);
+      }
+      revokeRetryAttempts.delete(oldest);
+    }
+    pendingRevokeKeys.add(key);
+    savePendingRevokeKeys();
+  }
+  if (inFlightRevokes.has(key)) return Promise.resolve(false);
+  const existingTimer = revokeRetryTimers.get(key);
+  if (existingTimer !== undefined) {
+    clearTimeout(existingTimer);
+    revokeRetryTimers.delete(key);
+  }
+
+  inFlightRevokes.add(key);
+  return fetchWithTimeout("/api/sanjaya/revoke", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ idempotency_key: idempotencyKey }),
-  }, 6000).then(response => {
-    if (!response.ok) throw new Error("Revoke failed");
-  }).catch(() => showToast("Server removal could not be confirmed.", "danger"));
+    body: JSON.stringify({ idempotency_key: key }),
+  }, 6000)
+    .then(async (response) => {
+      if (!response.ok) throw new Error("Revoke failed");
+      const data = await response.json().catch(() => null);
+      if (!data || data.purged !== true) {
+        throw new Error("Revoke purge not confirmed");
+      }
+      pendingRevokeKeys.delete(key);
+      revokeRetryAttempts.delete(key);
+      savePendingRevokeKeys();
+      return true;
+    })
+    .catch(() => {
+      scheduleRevokeRetry(key);
+      if (!isRetry) {
+        showToast("Server removal could not be confirmed. Retrying...", "danger", {
+          durationMs: 7000,
+          actionLabel: "Retry Now",
+          onAction: () => flushPendingRevokes(),
+        });
+      }
+      return false;
+    })
+    .finally(() => {
+      inFlightRevokes.delete(key);
+    });
+}
+
+function flushPendingRevokes() {
+  for (const key of Array.from(pendingRevokeKeys)) {
+    revokeRetryAttempts.delete(key);
+    revokeGpsLogOnServer(key, { isRetry: true });
+  }
+}
+
+loadPendingRevokeKeys();
+if (pendingRevokeKeys.size > 0) {
+  flushPendingRevokes();
+}
+if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+  window.addEventListener("online", () => {
+    flushPendingRevokes();
+  });
 }
 
 if (gpsConsentCheckbox) {
@@ -1441,7 +1579,7 @@ document.getElementById("btnLogSanjaya").addEventListener("click", async () => {
       harsh_brake_g: imuSnap.harshBrakeActive ? imuSnap.harshBrakeG : 0.0,
       hazard: nearMissTag
         ? `${nearMissTag} (${imuSnap.harshBrakeG}g brake, IRI ~${latestMetrics.physics.iriProxyMPerKm}, ${inputMode})`
-        : `${latestMetrics.physics.riskLevel} (${inputMode}, ${tierSelect.value}, modelled D_vis)`,
+        : `${latestMetrics.physics.riskLevel} (${inputMode}, ${getEffectiveSensorTier()}, modelled D_vis)`,
       input_mode: inputMode,
       coordinate_source: coordSource,
       gps_consent: hasRealGps,
@@ -1516,25 +1654,11 @@ document.getElementById("btnLogSanjaya").addEventListener("click", async () => {
         durationMs: 7000,
         actionLabel: "Undo",
         onAction: async () => {
-          try {
-            const r = await fetchWithTimeout(
-              "/api/sanjaya/revoke",
-              {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ idempotency_key: undoKey }),
-              },
-              6000,
-            );
-            if (r.ok) {
-              showToast("Observation undone and removed from Sanjaya", "warn");
-              const mapPanel = document.getElementById("tab-map");
-              if (mapPanel && mapPanel.classList.contains("active")) initOrRefreshMap();
-            } else {
-              showToast(`Could not undo (HTTP ${r.status})`, "danger");
-            }
-          } catch {
-            showToast("Offline: could not reach server to undo", "danger");
+          const purged = await revokeGpsLogOnServer(undoKey);
+          if (purged) {
+            showToast("Observation undone and removed from Sanjaya", "warn");
+            const mapPanel = document.getElementById("tab-map");
+            if (mapPanel && mapPanel.classList.contains("active")) initOrRefreshMap();
           }
         },
       });
@@ -1928,7 +2052,7 @@ function tick() {
     const scId = scenarioSelect.value;
     const meta = SCENARIO_META[scId] || SCENARIO_META.led_glare_backlit_cattle;
     const useLiveGpsCheck = inputMode === "camera";
-    const tier = useLiveGpsCheck ? "tier1_phone_rgb" : tierSelect.value;
+    const tier = getEffectiveSensorTier();
     const speedKmh = Number(speedSlider.value);
     const vehicleClass = vehicleSelect.value;
     const horizonFrac = Number(horizonSlider.value) / 100.0;
@@ -2137,8 +2261,9 @@ function tick() {
         ? findNearestBlackspotAlert({
             lat: position.lat,
             lon: position.lon,
-            corridors: loadOfflineGeofenceCorridors().filter(c => !useLiveGpsCheck ||
-              (c.record_type === "session_logged_live_camera" && c.coordinate_source === "device_gps_unverified")),
+            corridors: useLiveGpsCheck
+              ? loadOfflineGeofenceCorridors().filter(isEligibleLiveGeofenceCorridor)
+              : loadOfflineGeofenceCorridors(),
             maxSpeedKmh: physics.hudAdvisoryKmh,
             radiusM: 500.0,
           })

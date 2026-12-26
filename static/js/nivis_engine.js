@@ -123,6 +123,7 @@ export function findNearestBlackspotAlert({ lat, lon, corridors = OFFLINE_SANJAY
   let bestDist = Infinity;
   for (const pt of corridors) {
     if (!pt || !Number.isFinite(pt.lat) || !Number.isFinite(pt.lon)) continue;
+    if (pt.geofence_qualified === false) continue;
     const isHighRisk = Boolean(
       pt.proactive_near_miss ||
       pt.consensus_status === "Confirmed Blackspot" ||

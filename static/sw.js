@@ -1,5 +1,5 @@
 const CACHE_PREFIX = "nivis-";
-const CACHE_NAME = "nivis-v24-live-gps";
+const CACHE_NAME = "nivis-v25-revokes-geofence";
 const ASSETS = [
   "/",
   "/index.html",
