@@ -1,0 +1,18 @@
+# Exclude offline CLI-only heavy ML/plotting deps & build artifacts from Vercel serverless upload
+requirements.txt
+requirements-dev.txt
+pyproject.toml
+Dockerfile
+.dockerignore
+.github/
+submission_bundle/
+submission_cards/
+dist/
+tests/
+scripts/
+sample_data/
+engine/vision_physics.py
+engine/scene_simulator.py
+__pycache__/
+*.pyc
+.venv/

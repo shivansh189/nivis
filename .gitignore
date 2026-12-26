@@ -29,6 +29,7 @@ Thumbs.db
 *.swp
 .vscode/
 .idea/
+.vercel/
 
 # Archives, submission bundle & temporary benchmark files
 *.zip
@@ -47,3 +48,4 @@ sample_data/*.webm
 sample_data/*.avi
 sample_data/*.mov
 sample_data/*.mkv
+.vercel

@@ -4,6 +4,7 @@
 
 **Offline Mobile Visibility-Bounded Safe Speed (`OHI`), Clamped Village/Highway Advisory, and CoERS *Sanjaya* Rural Night-Audit Platform**
 
+[![Live Demo](https://img.shields.io/badge/Live%20HTTPS%20PWA-nivis--chi.vercel.app-10b981?style=flat-square)](https://nivis-chi.vercel.app)
 [![Track](https://img.shields.io/badge/Track%201-Safer%20Speeds%20on%20Rural%20Roads%20%26%20Highways-f59e0b?style=flat-square)](https://unstop.com/hackathons/road-safety-innovation-challenge-and-hackathon-2027-iit-madras-1849206)
 [![Event](https://img.shields.io/badge/IIT%20Madras%20CoERS-PanIIT%20Odisha%20Summit%202027-10b981?style=flat-square)](#)
 [![Tier 1](https://img.shields.io/badge/Tier--1%20PoC-INR%200%20Offline%20PWA%20(Working%20Today)-38bdf8?style=flat-square)](#)
@@ -301,9 +302,8 @@ Tier-1 runs today at **INR 0** (+INR 150 windshield clip). Full Tier-2 specs, mo
 
 ## Demo and Pitch Links
 
-* **Demo Video (<=2 min):** Pending public link
-* **Pitch Deck (<=10 slides PDF):** Pending public link
-* **Idea Submission PDF:** Pending public link
+* **Live HTTPS Mobile PWA (Try Instantly on Phone or Laptop):** https://nivis-chi.vercel.app *(Supports live camera, IMU roughness, OLED Night HUD, Airplane-Mode install, CoERS Sanjaya Map & DDHI Budget Optimizer)*
+* **GitHub Release `v2.0.0` (Wheel, Source ZIP, DOCX, PPTX, Demo Video):** https://github.com/shivansh189/nivis/releases/tag/v2.0.0
 
 ---
 
