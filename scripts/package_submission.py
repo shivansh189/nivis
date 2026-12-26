@@ -75,7 +75,7 @@ TEAM_ROSTER = [
     ),
     (
         "Dhrrishit V Deka",
-        "Research, validation support, and hackathon pitch and documentation review.",
+        "Live GPS fail-safes, advisory speed bounds, pass-rebuild revocation and PWA asset hardening (PR #17), plus research, validation support, and pitch and documentation review.",
     ),
     (
         "Vaishnavi Mishra",
@@ -591,10 +591,10 @@ def build_docx(
         font_size=8.0,
     )
 
-    _docx_heading(doc, "1. Problem Definition, Road Users, and Place", space_before=12)
+    _docx_heading(doc, "1. Theme, Problem Definition, Road Users, and Place", space_before=10)
     _docx_para(
         doc,
-        "Across rural India, 70.8% of road deaths occur on rural roads and ~70% of crashes involve over-speeding (MoRTH 2024). "
+        "Theme 1 (Safer Speeds on Rural Roads and Highways): Across India, 70.8% of road deaths occur on rural roads and ~70% of crashes involve over-speeding (MoRTH 2024; National Highways carry 36.6% of deaths). "
         "Odisha recorded 6,483 fatalities in 2025 at 50.7 deaths per 100 crashes. On unlit corridors such as NH-16 (Khurda-Balugaon-Rambha), "
         "SH-13 (Puri-Konark), and Cuttack-Athagarh MDR, vehicles travel at 75-90 km/h between 7:00 PM and 5:00 AM while oncoming 6000K White LED "
         "high beams, darkness, and monsoon rain cut forward visibility to 20-45 m. Per IRC:73 and IRC:SP:84 braking physics, a loaded bus at "
@@ -603,11 +603,13 @@ def build_docx(
     )
     _docx_para(
         doc,
-        "Fixed ANPR/radar speed cameras cost INR 10-15 Lakh, struggle in night glare/rain, and are absent on untolled rural roads. "
-        "OEM ADAS costs INR 2.5L+. Bare visible-light phone cameras physically hit a photon wall on matte-black clothing beyond ~28 m.",
+        "Novelty vs. Existing Systems: Fixed ANPR/radar speed cameras cost INR 10-15 Lakh, struggle in night glare/rain, and are absent on untolled rural roads; "
+        "OEM ADAS costs INR 2.5L+; bare visible-light smartphone apps guess unsafe speeds when blinded. NIVIS is the first zero-GPU offline mobile safety instrument "
+        "to bind real-time glare-reduced forward visibility directly to IRC stopping sight distance (OHI = d_stop / D_vis), enforce a fail-closed UNASSESSABLE gate, "
+        "and turn daily fleet passes into privacy-safe CoERS Sanjaya night-audit GeoJSON.",
     )
 
-    _docx_heading(doc, "2. Honest Two-Tier Architecture & Live v2.0.0 Proactive Modules", space_before=10)
+    _docx_heading(doc, "2. Proposed Solution: Two-Tier Architecture & Live v2.0.0 Modules", space_before=8)
     _docx_booktabs_table(
         doc,
         ["Layer / Tier", "Status & Cost", "Core Engineering Capability"],
@@ -647,10 +649,34 @@ def build_docx(
     _docx_equation(doc, eq_dark["clamp"], "Equation 4: Statutory posted-limit clamping. NIVIS never recommends a speed above V_posted; driver HUD floors conservatively to 5 km/h steps.")
     _docx_equation(doc, eq_dark["glare"], "Equation 5: Asymmetric human dark-adaptation glare filter (fast attack \u03b1 = 0.65, slow recovery \u03c4 = 2.5 s) paired with OHI hysteresis (>1.15\u00d7 for 1.0 s, clears <0.95\u00d7) and 8 s audio cooldown.")
 
-    _docx_heading(doc, "4. Hardened Backend, Privacy & CoERS Sanjaya Integration", space_before=8)
-    _docx_bullet(doc, "Fail-Closed UNASSESSABLE Gate:", "Suppresses speed estimates whenever lens occlusion (std < 3.0), severe blur (Laplacian var < 6.0), or stale/inaccurate GPS (>3.0 s or >25 m) occurs.")
-    _docx_bullet(doc, "Privacy-Preserving Sanjaya Audit:", "Requires affirmative GPS consent, coarsens coordinates to 3 decimals (~110 m grid), deduplicates within 200 m / 60 s, tags Single-Pass vs Confirmed Blackspot (>=2 separated live-GPS passes), supports 409 revocation tombstones, and exports RFC 7946 GeoJSON with an offline SVG corridor map.")
-    _docx_bullet(doc, "Production Verification:", "28 automated Python unit/HTTP tests (27 passed, 1 OS symlink skip across 3 consecutive pytest runs), zero-dependency JS lifecycle suite (0 unsafe DOM sinks), 0 secrets in 34 commits (gitleaks), 0 errors at 100 concurrent users (autocannon, 71-73 ms p50), and Mobile Lighthouse scores of 99 Performance / 100 Accessibility / 100 Best Practices / 100 SEO.")
+    _docx_heading(doc, "4. Road Safety Impact, Measurable KPIs, Privacy & Scalability", space_before=7)
+    _docx_bullet(
+        doc,
+        "Physics-to-Fatality Impact (Nilsson-Elvik & Ros\u00e9n-Sander/Wramborg Models):",
+        "Lowering glare-corridor approach speed from 78 km/h to the clamped 50 km/h advisory (Scenario 1) cuts impact kinetic energy by 58.9%, "
+        "reduces modelled rural fatal crash risk by 83.8% (n = 4.1) and serious injury risk by 68.5% (n = 2.6), and drops modelled pedestrian impact "
+        "fatality probability from 98.1% to 64.6% (established epidemiological models computed in engine/sanjaya_audit.py, not claimed field outcomes).",
+    )
+    _docx_bullet(
+        doc,
+        "Measurable 90-Day Pilot KPIs:",
+        "(1) % of night km driven with OHI > 1.15; (2) 85th-percentile night approach speed inside glare zones; "
+        "(3) IMU-verified harsh-braking near-misses (>=0.40g) per 1,000 night km; (4) Confirmed Blackspots (>=2 separated live-GPS passes) "
+        "converted into low-cost RSILT fixes (INR 65k-1.15L/km) via the CoERS DDHI knapsack optimizer.",
+    )
+    _docx_bullet(
+        doc,
+        "Fail-Closed UNASSESSABLE Gate & Privacy:",
+        "Suppresses speed advice on occlusion (std < 3.0), blur (Laplacian var < 6.0), or stale/inaccurate GPS (>3.0 s or >25 m). "
+        "Sanjaya audit enforces affirmative GPS consent, 3-decimal (~110 m) coarsening, 200 m / 60 s dedup, two-pass consensus, 409 revocation tombstones, and RFC 7946 GeoJSON.",
+    )
+    _docx_bullet(
+        doc,
+        "Scalability & Production Verification:",
+        "Zero-hardware Tier-1 PWA installs on any Android phone across all Indian states without roadside infrastructure. Verified by "
+        "32 automated Python unit/HTTP tests (31 passed, 1 OS symlink skip), zero-dependency JS lifecycle suite (0 unsafe DOM sinks), "
+        "0 secrets in git history (gitleaks), 0 errors at 100 concurrent users (autocannon, 71-73 ms p50), and Mobile Lighthouse 99 Perf / 100 A11y / 100 BP / 100 SEO.",
+    )
 
     # ---------------- PAGE 3: SYNTHETIC STRESS TEST ----------------
     doc.add_page_break()
@@ -1085,7 +1111,7 @@ def build_pptx(
     metrics = [
         ("70.8%", "India rural fatality share (MoRTH 2024); Odisha severity 50.7 deaths / 100 crashes", CRIMSON),
         ("INR 0", "Tier-1 Airplane-Mode PWA live today (+INR 1,500 exterior 850 nm optical roadmap)", SAFE_EMERALD),
-        ("157", "Real Indian IDD-AW frames benchmarked on unmodified code + 28 automated tests", INK_PRIMARY),
+        ("157", "Real Indian IDD-AW frames benchmarked on unmodified code + 32 Python & JS tests", INK_PRIMARY),
     ]
     for i, (val, desc, col) in enumerate(metrics):
         cx = 0.65 + i * 4.10
@@ -1100,14 +1126,14 @@ def build_pptx(
     _ppt_text(s1, 0.65, 6.70, 6.4, 0.42, f"{TEAM_NAME}  |  Shivansh Sahni, Dhrrishit V Deka, Vaishnavi Mishra, Namratha A. S.", size=10.0, color=INK_BODY)
     _ppt_text(s1, 7.20, 6.70, 5.48, 0.42, f"Live PWA: {LIVE_PWA_URL}  |  01 / 09", size=10.0, color=INK_PRIMARY, align=PP_ALIGN.RIGHT, font="Consolas")
 
-    # ---------- SLIDE 2: NOVELTY FIRST & CORE PHYSICS ----------
+    # ---------- SLIDE 2: NOVELTY FIRST & ROAD SAFETY IMPACT ----------
     s2 = prs.slides.add_slide(blank)
-    _ppt_header(s2, "01 / Novelty & Core Physics", "Visibility-Bounded Speed Physics Replacing Static Night Blindness", 2)
+    _ppt_header(s2, "01 / Novelty & Road Safety Impact", "Visibility-Bounded Speed Physics Replacing Static Night Blindness", 2)
 
     _ppt_text(
-        s2, 0.65, 1.24, 12.03, 0.55,
+        s2, 0.65, 1.20, 12.03, 0.50,
         "Fixed ANPR cameras cost INR 10-15L and miss untolled rural roads; OEM ADAS costs INR 2.5L+. NIVIS couples live glare-reduced visibility with IRC:73 braking distance on any budget Android phone.",
-        size=13.0, color=INK_BODY,
+        size=12.5, color=INK_BODY,
     )
 
     # 300 DPI Light-Ink Equations Strip (3 crisp display equations)
@@ -1117,12 +1143,12 @@ def build_pptx(
         ("STATUTORY SPEED CLAMP", eq_light["clamp"], 8.50, 4.18),
     ]
     for lbl, png, ex, ew in eq_boxes:
-        _ppt_panel(s2, ex, 1.96, ew, 1.38, fill_rgb=SURFACE_PANEL, line_rgb=HAIRLINE, line_pt=0.75)
-        _ppt_text(s2, ex + 0.14, 2.06, ew - 0.28, 0.22, lbl, size=8.5, color=INK_MUTED, bold=True, font="Consolas")
-        _ppt_add_image_fit(s2, png, ex + 0.12, 2.32, ew - 0.24, 0.90, native_dpi=240)
+        _ppt_panel(s2, ex, 1.84, ew, 1.28, fill_rgb=SURFACE_PANEL, line_rgb=HAIRLINE, line_pt=0.75)
+        _ppt_text(s2, ex + 0.14, 1.92, ew - 0.28, 0.22, lbl, size=8.5, color=INK_MUTED, bold=True, font="Consolas")
+        _ppt_add_image_fit(s2, png, ex + 0.12, 2.16, ew - 0.24, 0.86, native_dpi=240)
 
     _ppt_table(
-        s2, 0.65, 3.68, 12.03, 2.75,
+        s2, 0.65, 3.30, 12.03, 2.25,
         ["Approach", "Unit Cost", "Untolled Rural?", "Night Glare & Dark Cloth", "Safety & Audit Output"],
         [
             ["Fixed ANPR / Radar Camera", "INR 10-15L", "No (Tolled only)", "Degrades in glare and rain", "Post-hoc fine weeks later"],
@@ -1130,7 +1156,15 @@ def build_pptx(
             ["NIVIS Tier-1 / Tier-2 Roadmap", "INR 0 / 1,500", "Yes (Offline PWA)", "OHI speed cap (T1); 35-55 m NIR (T2)", "Clamped HUD + WAV + Sanjaya"],
         ],
         [3.05, 1.45, 1.95, 2.85, 2.73],
-        font_size=10.2,
+        font_size=9.8,
+    )
+
+    _ppt_panel(s2, 0.65, 5.76, 12.03, 1.04, fill_rgb=SURFACE_PANEL, line_rgb=CRIMSON, line_pt=0.75)
+    _ppt_text(
+        s2, 0.85, 5.86, 11.63, 0.84,
+        "Road Safety Impact (Nilsson-Elvik n=4.1 & Ros\u00e9n-Sander VRU Model): 78 -> 50 km/h glare clamp cuts kinetic energy 58.9%, lowers modelled rural fatal risk 83.8%, and drops VRU fatality risk 98.1% -> 64.6%.\n"
+        "Measurable Pilot KPIs: % night km with OHI > 1.15  |  85th-pct approach speed  |  >=0.40g near-misses / 1,000 km  |  Confirmed Blackspots fixed via Sanjaya.",
+        size=10.2, color=INK_BODY, valign=MSO_ANCHOR.MIDDLE,
     )
 
     # ---------- SLIDE 3: ANALYTICAL SOLVER + v2.0.0 PROACTIVE MODULES ----------
@@ -1179,8 +1213,8 @@ def build_pptx(
     _ppt_panel(s4, 0.65, 5.42, 12.03, 1.25, fill_rgb=SURFACE_PANEL, line_rgb=HAIRLINE, line_pt=0.75)
     _ppt_text(
         s4, 0.85, 5.56, 11.63, 0.96,
-        f"Verified Engineering Quality: 28 Python tests + JS lifecycle suite PASS (0 unsafe DOM sinks)  |  0 leaks across 34 commits (gitleaks)  |  "
-        f"0 errors at 100 concurrent users (autocannon, 71-73 ms p50)  |  Mobile Lighthouse 99 Perf / 100 A11y / 100 BP / 100 SEO.\n"
+        f"Current Stage: Deployed Working Tier-1 PoC (v2.0.0)  |  32 Python tests (31 passed, 1 skip) + JS lifecycle suite PASS (0 unsafe DOM sinks)  |  "
+        f"0 leaks (gitleaks)  |  0 errors @ 100 users (autocannon, 71-73 ms p50)  |  Mobile Lighthouse 99/100/100/100.\n"
         f"Note: The 114.23 s demo video demonstrates the core Tier-1 offline PWA + Sanjaya audit workflow; live v2.0.0 runs at {LIVE_PWA_URL}.",
         size=10.5, color=INK_BODY,
     )
@@ -1318,29 +1352,29 @@ def build_pptx(
         font_size=9.2,
     )
 
-    # ---------- SLIDE 9: DEPLOYMENT, TEAM STELLARIEX & LINKS ----------
+    # ---------- SLIDE 9: DEPLOYMENT, SCALABILITY, TEAM & LINKS ----------
     s9 = prs.slides.add_slide(blank)
-    _ppt_header(s9, "08 / Deployment & Team", f"{TEAM_NAME}: Pilot Plan, Future Scope & Verified Links", 9)
+    _ppt_header(s9, "08 / Feasibility, Scalability & Team", f"{TEAM_NAME}: Pilot Plan, National Scale, Roadmap & Links", 9)
 
-    # Col 1: Deployment & Future Scope
+    # Col 1: Pilot, Scalability & Roadmap
     _ppt_panel(s9, 0.65, 1.32, 3.83, 5.38, fill_rgb=SURFACE_PANEL, line_rgb=HAIRLINE, line_pt=0.75)
-    _ppt_text(s9, 0.86, 1.50, 3.41, 0.30, "Pilot & Future Scope", size=13.5, color=INK_PRIMARY, bold=True)
+    _ppt_text(s9, 0.86, 1.50, 3.41, 0.30, "Pilot, Scalability & Roadmap", size=13.5, color=INK_PRIMARY, bold=True)
     _ppt_list(s9, 0.86, 1.92, 3.41, 4.55, [
         "50-vehicle Odisha pilot (~INR 36,500): 30 Tier-1 clips + 20 Tier-2 pods + hosting.",
-        "Stakeholders: OSRTC overnight buses, NHAI patrols, State PWD, CoERS Sanjaya.",
-        "30 FPS night video calibration for daytime/glare gates & Android libuvc bridge.",
-        "Future Scope: Oncoming headlight optical-looming \u03c4 = s / s\u0307 & single-lamp diagnostic.",
-    ], size=10.8, space_after=11.0)
+        "National Scale: INR 0 Tier-1 PWA scales to any Indian district; exports standard CoERS Sanjaya GeoJSON + DDHI optimizer.",
+        "Stakeholders: OSRTC overnight buses, NHAI patrols, State PWD, DRSCs.",
+        "Roadmap: 30 FPS night video calibration, Android libuvc bridge, and oncoming headlight optical-looming \u03c4 = s / s\u0307.",
+    ], size=10.4, space_after=10.0)
 
     # Col 2: Team StellarieX
     _ppt_panel(s9, 4.75, 1.32, 3.83, 5.38, fill_rgb=SURFACE_PANEL, line_rgb=HAIRLINE, line_pt=0.75)
     _ppt_text(s9, 4.96, 1.50, 3.41, 0.30, TEAM_NAME, size=13.5, color=INK_PRIMARY, bold=True)
     _ppt_list(s9, 4.96, 1.92, 3.41, 4.55, [
         "Shivansh Sahni: Project lead, IRC physics, vision engine, PWA, Sanjaya audit & Vercel.",
-        "Dhrrishit V Deka: Research, validation support, pitch and documentation review.",
+        "Dhrrishit V Deka: Live GPS fail-safes, advisory bounds, event rebuild (PR #17), research & pitch.",
         "Vaishnavi Mishra: Provenance, GPS consent, Field Instrument UI (PR #6/#16) & JS tests.",
         "Namratha A. S.: Backend security, consensus, IDD-AW benchmark, tests & packager.",
-    ], size=10.8, space_after=11.0)
+    ], size=10.5, space_after=10.5)
 
     # Col 3: Live Access & Attribution
     _ppt_panel(s9, 8.85, 1.32, 3.83, 5.38, fill_rgb=SURFACE_PANEL, line_rgb=HAIRLINE, line_pt=0.75)

@@ -217,7 +217,7 @@ python -m unittest discover -s tests -v
 node tests/test_ui_lifecycle.js
 ```
 
-* Current suite: **30 tests** across `tests/test_backend_hardening.py` (26) and `tests/test_package_security.py` (4) covering security headers, rate limiting, `200 m / 60 s` spatial-temporal dedup, two-pass consensus/revocation demotion, IMU roughness & compound near-miss tagging, Nilsson-Elvik DDHI budget optimization, circadian reaction-time scaling, 500 m blackspot geofencing, experimental optical-looming diagnostic guards, source ZIP path/symlink/untracked exclusions, and ISO BMFF MP4 + static `ffprobe` validation. *(On unprivileged Windows environments, 1 symlink test is skipped cleanly.)*
+* Current suite: **32 tests** across `tests/test_backend_hardening.py` (28) and `tests/test_package_security.py` (4) covering security headers, rate limiting, `200 m / 60 s` spatial-temporal dedup, two-pass consensus/revocation demotion, live-GPS geofence qualification, chronological pass ordering, IMU roughness & compound near-miss tagging, Nilsson-Elvik DDHI budget optimization, circadian reaction-time scaling, 500 m blackspot geofencing, experimental optical-looming diagnostic guards, source ZIP path/symlink/untracked exclusions, and ISO BMFF MP4 + static `ffprobe` validation. *(On unprivileged Windows environments, 1 symlink test is skipped cleanly.)*
 * Compatible with `pytest` when `requirements-dev.txt` is installed (`python -m pytest -v`).
 
 ---
@@ -227,7 +227,7 @@ node tests/test_ui_lifecycle.js
 > **Strict Separation:** Synthetic stress-test numbers verify deterministic physics and fail-safe logic. Real-world Indian road results evaluate the **unmodified** engine on **IDD-AW** (*Shaik et al., WACV 2024*) frames and report real failure cases transparently.
 
 ### A. Controlled Synthetic Physics Stress-Test (`results/synthetic_stress_test.json`)
-Generated via `python scripts/benchmark_failures.py` across 6 deterministic conditions (270 frames; **Python CPU median: `14.39 ms`, p95: `69.69 ms`, avg: `20.82 ms`, est. `69.5 FPS`**):
+Generated via `python scripts/benchmark_failures.py` across 6 deterministic conditions (270 frames; **Python CPU median: `14.0 ms`, p95: `40.41 ms`, avg: `17.55 ms`, est. `71.4 FPS`**):
 
 <p align="center">
   <img src="results/benchmark_charts.png" alt="NIVIS Controlled Synthetic Physics Stress-Test Charts" width="900"/>
@@ -276,7 +276,7 @@ Evaluated **157 genuine Indian road frames** from **IDD-AW** (*Shaik et al., WAC
 3. **False Wiper Masking on Sparse Frame Jumps (`116/157`, `73.9%` sequential):** `detect_wiper_sweep()` assumes continuous video-rate cadence; sparse snapshots trigger false wiper masking and 3-frame ghosting.
 4. **Upper-Trapezoid ROI Edge False Positives (`proof_dusk.png`, `proof_daytime.png`):** Roadside trees, poles, and horizon silhouettes inside the fixed `horizon_frac=0.43` trapezoid can trigger boxes; the Horizon Y-slider helps align pitch.
 5. **Mixed Lighting Within Single IDD-AW Sessions:** `val/106` (night), `val/149` (dusk), and `val/91` (daytime) were consistent, whereas `val/22` spanned night to daylight and `val/41` contained daytime rain with windshield droplets.
-6. **Python vs. Synthetic Latency:** Real `480x270` Python single-frame median latency was `62.84 ms` (~15.9 FPS) vs. `14.39 ms` on the synthetic `320x180` stress test.
+6. **Python vs. Synthetic Latency:** Real `480x270` Python single-frame median latency was `62.84 ms` (~15.9 FPS) vs. `14.0 ms` on the synthetic `320x180` stress test.
 7. **Optical & Material Limits:** Tier-1 hits a visible-light photon wall on matte-black clothing beyond ~28 m in zero light. Tier-2 `850 nm` NIR (35-55 m realistic reach) reveals dyed cotton (45-80%), but carbon-black targets (rubber tires, wet asphalt) stay low-reflectance, older Halogen trucks emit ~46% relative IR, and heavy rain/fog scatter NIR.
 8. **No Ground-Truth Speed/Obstacle Recall in IDD-AW Run:** `hazard_detected_frames` counts ROI anomaly detections only; IDD-AW lacks GPS speed logs and posted speed-limit signage.
 
@@ -303,14 +303,15 @@ Tier-1 runs today at **INR 0** (+INR 150 windshield clip). Full Tier-2 specs, mo
 
 ---
 
-## Demo Video & Live Access
+## Demo Video, Pitch Deck & Live Access
 
 <!-- SUBMISSION_LINKS_START -->
 * **Live HTTPS Mobile PWA (Try Instantly on Phone or Laptop):** https://nivis-chi.vercel.app *(Supports live camera, IMU roughness, OLED Night HUD, Airplane-Mode install, CoERS Sanjaya Map & DDHI Budget Optimizer)*
 * **GitHub Repository:** https://github.com/shivansh189/nivis
-* **GitHub Release `v2.0.0` (Wheel, Source ZIP, DOCX, PPTX, 114 s Demo Video):** https://github.com/shivansh189/nivis/releases/tag/v2.0.0
-* **Demo Video (114.23 s, 1280x720 H.264/AAC):** Bundled in `v2.0.0` release assets (demonstrates core Tier-1 offline PWA + Sanjaya workflow; stamp Google Drive URL via `--demo-url`)
-* **Source Code Archive:** Available on GitHub `v2.0.0` release (stamp Google Drive URL via `--code-drive-url`)
+* **GitHub Release `v2.0.0` (Wheel, Source ZIP, Idea DOCX, Pitch Deck PPTX, 114 s Demo Video):** https://github.com/shivansh189/nivis/releases/tag/v2.0.0
+* **Pitch Deck (9 Slides, 16:9):** `NIVIS_Pitch_Deck.pptx` in Release `v2.0.0` + web copy in [submission_cards/Card04_Pitch_Deck.html](submission_cards/Card04_Pitch_Deck.html)
+* **Demo Video (114.23 s, 1280x720 H.264/AAC):** `NIVIS_Demo_2027.mp4` in Release `v2.0.0` (demonstrates core Tier-1 offline PWA + Sanjaya workflow; stamp Google Drive URL via `--demo-url`)
+* **Source Code Archive:** `NIVIS_Source_Code.zip` in Release `v2.0.0` (stamp Google Drive URL via `--code-drive-url`)
 <!-- SUBMISSION_LINKS_END -->
 
 ---
@@ -320,7 +321,7 @@ Tier-1 runs today at **INR 0** (+INR 150 windshield clip). Full Tier-2 specs, mo
 | Contributor | Verified Contributions |
 | :--- | :--- |
 | **Shivansh Sahni** | Project Lead, architecture, IRC braking & visibility physics (`engine/speed_physics.py`), vision pipeline (`engine/vision_physics.py`), offline Mobile PWA (`static/`), Odisha *Sanjaya* audit & Tier-2 spec (`engine/sanjaya_audit.py`, `hardware/`), Vercel deployment, and PR #3 security/concurrency fixes (`14788d1`). |
-| **Dhrrishit V Deka** | Research, validation support, and hackathon pitch & documentation review. |
+| **Dhrrishit V Deka** | Live GPS fail-safes, advisory speed bounds, pass-rebuild revocation & PWA asset hardening (PR #17), plus research, validation support, and hackathon pitch & documentation review. |
 | **Vaishnavi Mishra** | Data provenance hardening & PWA lifecycle cleanup (PR #1), logging security, GPS consent, coordinate coarsening, idempotency & revocation hardening (PR #2 & PR #3), Field Instrument UI/mobile UX redesign (PR #6 & PR #16), OLED Night HUD, adaptive FPS lifecycle & JS regression suite. |
 | **Namratha A. S.** | Backend hardening milestone (HTTP security headers, rate limiting, `200 m / 60 s` spatial-temporal dedup, two-pass consensus tagging, automated `unittest` suite), script reorganization, real-world IDD-AW benchmarking, submission packager, and open-source documentation (PR #4 & PR #5). |
 
