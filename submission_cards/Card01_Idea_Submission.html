@@ -2,68 +2,152 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <title>Card 01: Idea Submission | NIVIS</title>
+  <title>Card 01: Idea Submission | NIVIS | Team StellarieX</title>
   <style>
-    @page { size: A4; margin: 13mm; }
-    body { font-family: "Segoe UI", Arial, sans-serif; color: #0f172a; line-height: 1.44; max-width: 820px; margin: 0 auto; padding: 16px; }
-    .hdr { border-bottom: 3px solid #f59e0b; padding-bottom: 10px; margin-bottom: 12px; }
-    .hdr h1 { margin: 0; font-size: 21px; color: #0f172a; }
-    .hdr p { margin: 4px 0 0; font-size: 12px; color: #475569; }
-    .badge { display: inline-block; background: #fef3c7; color: #92400e; font-weight: 700; font-size: 11px; padding: 2px 8px; border-radius: 4px; margin-bottom: 6px; }
-    h2 { font-size: 13.5px; color: #0f172a; background: #f1f5f9; border-left: 4px solid #f59e0b; padding: 4px 10px; margin: 11px 0 5px; }
-    p, li { font-size: 12px; margin: 4px 0; }
-    ul { padding-left: 18px; margin: 4px 0; }
-    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-    .box { background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 6px; padding: 8px 10px; font-size: 11.8px; }
-    .print-note { background: #ecfdf5; border: 1px solid #10b981; padding: 8px 12px; border-radius: 6px; font-size: 12px; margin-bottom: 10px; }
+    @page { size: A4; margin: 18mm; }
+    * { box-sizing: border-box; }
+    body {
+      font-family: "Segoe UI", -apple-system, Arial, sans-serif;
+      color: #27272A;
+      background: #FFFFFF;
+      line-height: 1.5;
+      max-width: 780px;
+      margin: 0 auto;
+      padding: 20px;
+      font-size: 10pt;
+    }
+    .title-block {
+      border-left: 3px solid #B91C1C;
+      padding-left: 14px;
+      margin-bottom: 16px;
+    }
+    .kicker {
+      font-family: Consolas, monospace;
+      font-size: 8.5pt;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: #B91C1C;
+      margin: 0 0 4px;
+    }
+    h1 { font-size: 19pt; color: #111827; margin: 0 0 4px; font-weight: 700; }
+    .subtitle { font-size: 10pt; color: #475569; margin: 0; }
+    h2 {
+      font-size: 11.5pt;
+      color: #111827;
+      border-bottom: 1px solid #E2E8F0;
+      padding-bottom: 3px;
+      margin: 18px 0 6px;
+      page-break-after: avoid;
+      break-after: avoid;
+    }
+    p, li { margin: 5px 0; }
+    ul { padding-left: 18px; margin: 5px 0; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 8px 0 12px;
+      font-size: 8.8pt;
+      border-top: 1.5px solid #111827;
+      border-bottom: 1.5px solid #111827;
+    }
+    th, td {
+      padding: 6px 8px;
+      text-align: left;
+      border-bottom: 0.5px solid #E2E8F0;
+      vertical-align: top;
+    }
+    th { background: #F8FAFC; color: #111827; font-weight: 700; }
+    .num { text-align: right; font-family: Consolas, monospace; font-variant-numeric: tabular-nums; }
+    .eq-box {
+      text-align: center;
+      font-family: "Cambria Math", "STIX Two Math", Georgia, serif;
+      font-size: 11.5pt;
+      color: #111827;
+      padding: 8px 12px;
+      margin: 8px 0;
+      border-top: 0.5px solid #E2E8F0;
+      border-bottom: 0.5px solid #E2E8F0;
+    }
+    .caption { font-size: 8.2pt; color: #64748B; text-align: center; margin-top: 2px; }
+    .print-note {
+      font-family: Consolas, monospace;
+      font-size: 8.5pt;
+      color: #475569;
+      border: 1px solid #E2E8F0;
+      padding: 6px 10px;
+      margin-bottom: 14px;
+    }
     @media print { .print-note { display: none; } body { padding: 0; } }
   </style>
 </head>
 <body>
-  <div class="print-note"><strong>Export to PDF:</strong> Press <code>Ctrl + P</code> -&gt; Destination: <em>Save as PDF</em> -&gt; Enable <em>Background graphics</em> -&gt; Save as <code>Card01_Idea_Submission_NIVIS.pdf</code>.</div>
-  <div class="hdr">
-    <span class="badge">CARD 01: IDEA SUBMISSION | ROAD SAFETY INNOVATION CHALLENGE &amp; HACKATHON 2027 (IIT MADRAS CoERS)</span>
-    <h1>NIVIS (Night Infrared Visibility &amp; IRC Speed): Offline Rural Night Safe-Speed &amp; Glare-Audit Platform</h1>
-    <p>Theme 1: Safer Speeds on Rural Roads and Highways | Target Finale: PanIIT Odisha Summit 2027</p>
+  <div class="print-note">Print to PDF: Ctrl + P -> Save as PDF -> Enable Background Graphics.</div>
+
+  <div class="title-block">
+    <p class="kicker">Track 1: Safer Speeds on Rural Roads and Highways | IIT Madras CoERS x PanIIT Odisha 2027</p>
+    <h1>NIVIS: Night Infrared Visibility &amp; IRC Speed</h1>
+    <p class="subtitle">Offline Mobile Visibility-Bounded Safe Speed, Clamped Advisory Physics, and CoERS Sanjaya Rural Night-Audit Platform</p>
   </div>
 
-  <h2>1. Theme</h2>
-  <p><strong>Safer Speeds on Rural Roads and Highways</strong>: directly integrating speed management, night visibility physics, low-cost commercial fleet auditing, and crowdsourced rural road-design prioritization.</p>
+  <table>
+    <tbody>
+      <tr><th>Team</th><td><strong>Team StellarieX</strong> (Shivansh Sahni, Dhrrishit V Deka, Vaishnavi Mishra, Namratha A. S.)</td></tr>
+      <tr><th>Live HTTPS PWA</th><td><a href="https://nivis-chi.vercel.app">https://nivis-chi.vercel.app</a> (Airplane-Mode offline PWA, live camera, IMU, OLED Night HUD)</td></tr>
+      <tr><th>Repository</th><td><a href="https://github.com/shivansh189/nivis">https://github.com/shivansh189/nivis</a> (Release v2.0.0)</td></tr>
+    </tbody>
+  </table>
 
-  <h2>2. Problem Definition</h2>
-  <p>On dark rural Indian highways, drivers routinely travel at <strong>75-90 km/h</strong> even when oncoming <strong>6000K White LED high beams</strong>, pitch darkness, or monsoon rain collapse real visibility to <strong>20-45 meters</strong>, making it physically impossible to stop for unlit cattle, parked tractor-trolleys, or pedestrians in dark clothing. Fixed speed cameras cost INR 10-15L, fail in night glare/rain, and do not exist on untolled rural roads, while bare visible-light smartphone cameras physically hit a photon wall on matte-black clothing in pitch darkness.</p>
+  <h2>1. Problem Definition, Road Users, and Place</h2>
+  <p>In India, <strong>70.8%</strong> of road deaths occur in rural areas and roughly <strong>70%</strong> of crashes involve over-speeding (MoRTH 2024). Odisha recorded <strong>6,483</strong> deaths in 2025 at <strong>50.7</strong> deaths per 100 accidents. On unlit corridors such as NH-16 (Khurda-Balugaon-Rambha), SH-13 (Puri-Konark), and Cuttack-Athagarh MDR, vehicles travel at 75-90 km/h between 7:00 PM and 5:00 AM while oncoming 6000K White LED high beams, darkness, and monsoon rain reduce forward visibility to 20-45 m. Per IRC:73/IRC:SP:84 braking physics, a heavy bus at 75 km/h needs ~96 m to stop dry and &gt;135 m in heavy rain (&mu; = 0.22), exposing unlit pedestrians in dark clothing, stray cattle, and stalled tractor-trolleys.</p>
 
-  <h2>3. Road Users and Place</h2>
-  <p><strong>Road Users:</strong> Night-time car, overnight sleeper-bus, heavy-truck, and two-wheeler occupants, plus unlit rural pedestrians in dark clothing, stray cattle on warm asphalt, and unlit agricultural tractor-trolleys.<br/>
-  <strong>Place &amp; Time:</strong> Rural National Highways (e.g., <strong>NH-16 Khurda-Balugaon-Rambha, Odisha</strong>) and untolled 2-lane undivided rural State/District Highways (e.g., SH-13 Puri-Konark, Cuttack-Athagarh MDR), primarily between <strong>7:00 PM and 5:00 AM</strong> and during monsoon rain.</p>
-
-  <h2>4. Proposed Solution</h2>
-  <p><strong>NIVIS</strong> pairs a <strong>Working PoC Today (Tier-1: INR 0 Airplane-Mode Offline Mobile PWA)</strong> on any budget Android phone with a <strong>Validated Optical Extension / Hardware Roadmap (Tier-2: +INR 1,500 External-Emitter 850 nm NIR Pod)</strong>:</p>
+  <h2>2. Proposed Solution: Two-Tier Architecture &amp; Live v2.0.0 Proactive Modules</h2>
   <ul>
-    <li><strong>Clamped Safe Speed (<code>V_advisory = min(V_vis, V_curve, V_posted)</code>):</strong> Computes live IRC:73/SP:84 dry/wet braking distance vs. camera-measured visibility, never exceeding posted statutory village/highway limits, rounded conservatively down to 5 km/h steps on a scotopic-safe red/black Night Cockpit HUD with precached offline WAV audio alerts.</li>
-    <li><strong>Self-Aware Night Vision &amp; Tier-2 850 nm Optical Roadmap:</strong> Runs 1D local-beam normalization, glare-veil subtraction, 3-frame stacking, wiper rejection, asymmetric human glare recovery (tau = 2.5 s), and an explicit <code>UNASSESSABLE</code> fail-safe (occlusion, blur, stale/poor GPS). Tier-2 mounts an IEC 62471 Class-1 capped 850 nm emitter <strong>externally on the front bumper/grille (IP65)</strong> for 35-55 m dark-cloth reach without windshield backscatter.</li>
-    <li><strong>Zero-Cost Rural Night-Audit Map (CoERS <em>Sanjaya</em>):</strong> Logs 2 KB offline GPS glare/OHI hotspots and exports <strong>Sanjaya-compatible GeoJSON</strong> (with an inline Airplane-Mode SVG corridor fallback map).</li>
+    <li><strong>Tier-1 Offline Mobile PWA (Working Today, INR 0 + INR 150 clip):</strong> Runs 100% in Airplane Mode on budget Android browsers (480&times;270 ROI, 1D local-beam normalization, Horizon Y-slider 35-65%, 4 precached offline WAV cues, true-black scotopic-red Night HUD, and <code>UNASSESSABLE</code> fail-safe gate).</li>
+    <li><strong>Four Live v2.0.0 Proactive Modules (INR 0 Extra Hardware):</strong> (1) Smartphone IMU roughness friction derating (&mu;<sub>eff</sub> up to 28% loss) &amp; compound near-miss tagging (&ge;0.40g brake + OHI &gt; 1.15); (2) Nilsson-Elvik (n = 4.1) + Wramborg VRU CoERS DDHI district budget knapsack optimizer; (3) Closed-loop 500 m offline blackspot geofence shield; (4) Zero-camera circadian night reaction envelope (00:00-05:59 AM, up to +0.80 s on t<sub>r</sub>). The 114.23 s demo video demonstrates the core Tier-1 + Sanjaya workflow.</li>
+    <li><strong>Tier-2 Optical Roadmap (+INR 1,500 External 850 nm NIR Pod):</strong> Exploits dyed black cotton 850 nm reflectance (45-80%) vs 6000K White LED cutoff (&lt;3%). Exterior IP65 bumper/grille emitter (35-55 m realistic reach, IEC 62471 Class 1 capped) eliminates windshield IR backscatter.</li>
   </ul>
 
-  <h2>5. Novelty (What Is New Compared With Today)</h2>
-  <ul>
-    <li><strong>Clamped Physics Safe Speed + <code>UNASSESSABLE</code> Fail-Safe:</strong> Replaces static daytime speed signs with live braking-vs-visibility physics clamped to village limits, explicitly suppressing estimates when camera optics or GPS degrade instead of failing silently.</li>
-    <li><strong>External-Emitter <code>850 nm</code> Spectral-Split Roadmap (INR 1,500):</strong> Exploits the gap between <strong>6000K White LEDs (&lt;3% at 850 nm)</strong> and <strong>dyed black cotton (45-80% at 850 nm)</strong> while honestly documenting carbon-black (tires/wet tar) and Halogen IR limits.</li>
-    <li><strong>Dual-Use Driver Shield + Free National Night-Audit Infrastructure:</strong> Turns overnight State Buses (OSRTC) and patrol jeeps into zero-cost rural night-visibility auditors feeding directly into <strong>CoERS <em>Sanjaya</em></strong>.</li>
-  </ul>
-
-  <h2>6. Road Safety Impact &amp; Measurement</h2>
-  <p><strong>Target Outcome:</strong> Cut "overdriving headlights" night crashes with unlit cattle, stalled trucks, and pedestrians across untolled rural roads and NHs, while guiding INR 38K-2.1L anti-glare/lighting fixes.<br/>
-  <strong>How Measured:</strong> (1) % drop in night km driven at <code>OHI &gt; 1.15</code> on pilot fleets; (2) Controlled Synthetic Physics Stress-Test (<code>scripts/benchmark_failures.py</code>: <strong>3/3 wipers masked</strong>, <strong>0 FP in heavy rain vs. 10 FP baseline</strong>, <strong>40 km/h village limit clamped cleanly</strong>, <strong>100% UNASSESSABLE fail-safe pass</strong>) + real night <code>.mp4</code> verification via <code>scripts/evaluate_real_video.py</code>; (3) Post-fix reduction in corridor <code>peak_ohi</code> via <em>Sanjaya</em>.</p>
-
-  <h2>7. Evidence</h2>
-  <div class="grid">
-    <div class="box"><strong>National &amp; Odisha Crash Data (MoRTH 2024/2025):</strong> 70.8% rural death share; ~70% over-speeding crashes; 36.6% NH deaths; national severity 36.3; <strong>Odisha severity 50.7 deaths/100 accidents (6,483 deaths in 2025)</strong> with NH-16 audits citing poor lighting, parked unlit trucks, and stray cattle.</div>
-    <div class="box"><strong>Physics &amp; Verification Evidence:</strong> Per IRC:73/SP:84, a heavy bus at 75 km/h needs ~96 m dry (&gt;135 m wet, mu=0.22) to stop, while severe LED glare cuts visibility to 24-38 m (<code>OHI = 2.0-4.2x</code>). Synthetic benchmarks confirm both gains and honest Tier-1 photon-wall, Halogen-IR, and heavy-rain limits.</div>
+  <h2>3. Core Physics Equations (IRC:73-2023 + Human Factors)</h2>
+  <div class="eq-box">
+    d<sub>stop</sub> = v(t<sub>r</sub> + t<sub>air</sub>) + v<sup>2</sup> / (2 g &mu;<sub>eff</sub>) &nbsp;&nbsp;|&nbsp;&nbsp;
+    OHI = d<sub>stop</sub> / D<sub>vis</sub> &nbsp;&nbsp;|&nbsp;&nbsp;
+    V<sub>advisory</sub> = min(V<sub>vis</sub>, V<sub>curve</sub>, V<sub>posted</sub>)
   </div>
+  <div class="eq-box">
+    V<sub>vis</sub> = 3.6 a (&minus;t<sub>r</sub> + &radic;(t<sub>r</sub><sup>2</sup> + 2 D<sub>vis</sub> / a)), &nbsp; a = g &mu;<sub>eff</sub> &nbsp;&nbsp;|&nbsp;&nbsp;
+    g<sub>t</sub> = 0.65 g<sub>raw</sub> + 0.35 g<sub>t&minus;1</sub> (attack), &nbsp; &tau; = 2.5 s (decay)
+  </div>
+  <p class="caption">Executed identically in Python (engine/speed_physics.py, engine/vision_physics.py) and JavaScript (static/js/nivis_engine.js); HUD floors conservatively to 5 km/h steps.</p>
 
-  <h2>8. Feasibility, Deployment &amp; Cost</h2>
-  <p><strong>Who Deploys It:</strong> 90-day Odisha pilot with <strong>OSRTC overnight buses</strong>, highway freight fleets, and <strong>NHAI / Odisha Police patrol jeeps</strong> running the INR 0 Tier-1 Offline PWA, sharing free night-glare GeoJSON with State PWD and CoERS <em>Sanjaya</em>.<br/>
-  <strong>Cost &amp; Platform Reality:</strong> <strong>INR 0 hardware</strong> for Tier-1 Working PoC (+INR 150 clip; 0 KB mobile data driving); <strong>INR 1,500/vehicle</strong> for Tier-2 optical roadmap (browser UVC on desktop &amp; Android 14+ Camera2-UVC; lightweight native <code>libuvc</code> bridge for older Android Go). 50-vehicle pilot costs ~INR 36,500, self-sustained via crash-claim savings and Road Safety Funds.</p>
+  <h2>4. Verification Summary (Synthetic Stress-Test &amp; Real Indian IDD-AW)</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Benchmark Suite</th>
+        <th class="num">Frames</th>
+        <th class="num">Median / p95 CPU</th>
+        <th>Key Verified Measurements &amp; Honest Failure Modes</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>Controlled Synthetic Stress-Test</td>
+        <td class="num">270</td>
+        <td class="num">14.0 / 40.41 ms</td>
+        <td>3/3 wipers masked (0 FP vs 10 FP raw baseline); Village Entry clamped to 40.0 km/h (HUD 40, OHI 0.74&times;, V<sub>vis</sub> = 90.6 km/h); Tier-1 photon wall at 28.0 m on black cotton; all UNASSESSABLE fail-safe checks PASS.</td>
+      </tr>
+      <tr>
+        <td>Real Indian Road Data (IDD-AW, WACV 2024)</td>
+        <td class="num">157</td>
+        <td class="num">62.84 / 115.07 ms</td>
+        <td>Unmodified tier1_phone_rgb at 480&times;270 (assumed speeds; no GPS labels). Honestly exposed 37/37 daytime overcast/shade false glare triggers and 73.9% sparse-frame sequential wiper false triggers.</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h2>5. Deployment Feasibility &amp; Team StellarieX</h2>
+  <p><strong>90-Day Odisha Pilot (~INR 36,500 for 50 vehicles):</strong> 30 OSRTC buses and NHAI patrol vehicles on Tier-1 clips (INR 4,500) + 20 Tier-2 external IP65 850 nm pods post-IEC Class 1 check (INR 30,000) + lightweight 2 KB/event Sanjaya sync hosting (INR 2,000). Future Scope: Oncoming headlight optical-looming &tau; = s / s&#775; &amp; single-lamp ambiguity diagnostic (implemented isolated; requires 30 FPS night highway calibration).</p>
+  <p><strong>Verified Team StellarieX:</strong> Shivansh Sahni, Dhrrishit V Deka, Vaishnavi Mishra, Namratha A. S. | <strong>License:</strong> MIT.</p>
 </body>
 </html>

@@ -153,8 +153,8 @@ python scripts/evaluate_real_video.py --input path/to/frames_or_clip.mp4 --speed
 # Regenerate the 4 offline WAV alert cues in static/audio/
 python scripts/generate_audio_cues.py
 
-# Build submission bundle in gitignored submission_bundle/ (requires requirements-dev.txt; demo video currently pending)
-python scripts/package_submission.py [--demo-video path/to/verified_demo.mp4]
+# Build submission bundle & export Desktop submission folder (supports --demo-url, --code-drive-url, --export-desktop)
+python scripts/package_submission.py --demo-video submission_bundle/NIVIS_Demo_2027.mp4 --export-desktop
 ```
 
 ---
@@ -300,21 +300,26 @@ Tier-1 runs today at **INR 0** (+INR 150 windshield clip). Full Tier-2 specs, mo
 
 ---
 
-## Demo and Pitch Links
+## Demo Video & Live Access
 
+<!-- SUBMISSION_LINKS_START -->
 * **Live HTTPS Mobile PWA (Try Instantly on Phone or Laptop):** https://nivis-chi.vercel.app *(Supports live camera, IMU roughness, OLED Night HUD, Airplane-Mode install, CoERS Sanjaya Map & DDHI Budget Optimizer)*
-* **GitHub Release `v2.0.0` (Wheel, Source ZIP, DOCX, PPTX, Demo Video):** https://github.com/shivansh189/nivis/releases/tag/v2.0.0
+* **GitHub Repository:** https://github.com/shivansh189/nivis
+* **GitHub Release `v2.0.0` (Wheel, Source ZIP, DOCX, PPTX, 114 s Demo Video):** https://github.com/shivansh189/nivis/releases/tag/v2.0.0
+* **Demo Video (114.23 s, 1280x720 H.264/AAC):** Bundled in `v2.0.0` release assets (demonstrates core Tier-1 offline PWA + Sanjaya workflow; stamp Google Drive URL via `--demo-url`)
+* **Source Code Archive:** Available on GitHub `v2.0.0` release (stamp Google Drive URL via `--code-drive-url`)
+<!-- SUBMISSION_LINKS_END -->
 
 ---
 
-## Team and Contributors
+## Team StellarieX and Contributors
 
 | Contributor | Verified Contributions |
 | :--- | :--- |
-| **Shivansh Sahni** | Project Lead, architecture, IRC braking & visibility physics (`engine/speed_physics.py`), vision pipeline (`engine/vision_physics.py`), offline Mobile PWA (`static/`), Odisha *Sanjaya* audit & Tier-2 spec (`engine/sanjaya_audit.py`, `hardware/`), and PR #3 security/concurrency follow-up fixes (`14788d1`). |
-| **Vaishnavi Mishra** | Data provenance hardening & PWA lifecycle cleanup (PR #1), logging security, GPS consent, coordinate coarsening, idempotency & revocation hardening (PR #2 & PR #3), Field Instrument UI/mobile UX redesign, OLED Night HUD, adaptive FPS lifecycle & JS regression suite (PR #6). |
-| **Namratha Gowda** | Backend hardening milestone (HTTP security headers, rate limiting, `200 m / 60 s` spatial-temporal dedup, two-pass consensus tagging, automated `unittest` suite), script reorganization, real-world IDD-AW benchmarking, submission packager, and open-source documentation (PR #4 & PR #5). |
-| **Dhrrishit V. Deka** | Research, validation support, and hackathon pitch & documentation review. |
+| **Shivansh Sahni** | Project Lead, architecture, IRC braking & visibility physics (`engine/speed_physics.py`), vision pipeline (`engine/vision_physics.py`), offline Mobile PWA (`static/`), Odisha *Sanjaya* audit & Tier-2 spec (`engine/sanjaya_audit.py`, `hardware/`), Vercel deployment, and PR #3 security/concurrency fixes (`14788d1`). |
+| **Dhrrishit V Deka** | Research, validation support, and hackathon pitch & documentation review. |
+| **Vaishnavi Mishra** | Data provenance hardening & PWA lifecycle cleanup (PR #1), logging security, GPS consent, coordinate coarsening, idempotency & revocation hardening (PR #2 & PR #3), Field Instrument UI/mobile UX redesign (PR #6 & PR #16), OLED Night HUD, adaptive FPS lifecycle & JS regression suite. |
+| **Namratha A. S.** | Backend hardening milestone (HTTP security headers, rate limiting, `200 m / 60 s` spatial-temporal dedup, two-pass consensus tagging, automated `unittest` suite), script reorganization, real-world IDD-AW benchmarking, submission packager, and open-source documentation (PR #4 & PR #5). |
 
 ---
 

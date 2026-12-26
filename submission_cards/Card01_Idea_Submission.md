@@ -1,5 +1,7 @@
 # Card 01: Idea Submission - NIVIS (Night Infrared Visibility & IRC Speed)
+**Team StellarieX** (Shivansh Sahni, Dhrrishit V Deka, Vaishnavi Mishra, Namratha A. S.)
 **Road Safety Innovation Challenge & Hackathon 2027 (CoERS, IIT Madras | PanIIT Odisha Summit 2027)**
+**Live HTTPS PWA:** https://nivis-chi.vercel.app | **Repository:** https://github.com/shivansh189/nivis
 
 ---
 

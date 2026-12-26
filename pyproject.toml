@@ -11,9 +11,9 @@ requires-python = ">=3.10"
 license = {text = "MIT"}
 authors = [
   {name = "Shivansh Sahni"},
+  {name = "Dhrrishit V Deka"},
   {name = "Vaishnavi Mishra"},
-  {name = "Namratha Gowda"},
-  {name = "Dhrrishit V. Deka"},
+  {name = "Namratha A. S."},
 ]
 keywords = ["road-safety", "irc-73", "night-visibility", "pwa", "coers-sanjaya", "computer-vision", "india"]
 classifiers = [

@@ -2,334 +2,300 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <title>Card 04: Pitch Deck (Novelty First) | NIVIS</title>
+  <title>Card 04: Pitch Deck | NIVIS | Team StellarieX</title>
   <style>
     @page { size: 1280px 720px; margin: 0; }
     * { box-sizing: border-box; margin: 0; padding: 0; }
-    body { font-family: "Segoe UI", Arial, sans-serif; background: #05080f; color: #f8fafc; }
+    body { font-family: "Segoe UI", -apple-system, Arial, sans-serif; background: #0B0D10; color: #C9D1D9; }
     .print-bar {
-      background: #10b981; color: #05110c; padding: 10px 20px; font-weight: 700; font-size: 13px;
+      background: #13161B; color: #C9D1D9; border-bottom: 1px solid #242933;
+      padding: 8px 20px; font-family: Consolas, monospace; font-size: 12px;
       text-align: center; position: sticky; top: 0; z-index: 99;
     }
     .slide {
-      width: 1280px; height: 720px; margin: 18px auto; padding: 46px 56px;
-      background: linear-gradient(135deg, #090f1d 0%, #0f172a 60%, #111c33 100%);
-      border: 1px solid #24324d; border-radius: 12px; position: relative;
+      width: 1280px; height: 720px; margin: 16px auto; padding: 48px 62px 34px;
+      background: #0B0D10; border: 1px solid #242933; position: relative;
       display: flex; flex-direction: column; justify-content: space-between;
       page-break-after: always; overflow: hidden;
     }
     @media print {
       .print-bar { display: none; }
-      body { background: #090f1d; }
-      .slide { margin: 0; border: none; border-radius: 0; }
+      .slide { margin: 0; border: none; }
     }
-    .tag {
-      display: inline-block; background: rgba(245,158,11,0.18); color: #fbbf24;
-      border: 1px solid rgba(245,158,11,0.45); padding: 4px 12px; border-radius: 999px;
-      font-size: 12.5px; font-weight: 700; letter-spacing: 0.6px; text-transform: uppercase;
-    }
-    h1 { font-size: 56px; font-weight: 900; line-height: 1.1; margin-top: 14px; }
-    h2 { font-size: 32px; font-weight: 800; color: #f8fafc; margin-top: 8px; }
-    .sub { font-size: 19px; color: #94a3b8; margin-top: 10px; max-width: 980px; }
-    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; margin-top: 16px; }
-    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin-top: 16px; }
-    .panel {
-      background: rgba(15, 23, 42, 0.85); border: 1px solid #273754; border-radius: 14px; padding: 18px 20px;
-    }
-    .panel h3 { font-size: 17px; color: #fbbf24; margin-bottom: 8px; }
-    .panel p, .panel li { font-size: 14.8px; color: #cbd5e1; line-height: 1.46; }
-    .panel ul { padding-left: 18px; }
-    .panel li { margin-bottom: 6px; }
-    .metric { font-size: 34px; font-weight: 900; color: #34d399; }
-    .metric.amber { color: #fbbf24; }
-    .metric.red { color: #f87171; }
-    table { width: 100%; border-collapse: collapse; font-size: 13.5px; margin-top: 10px; }
-    th, td { padding: 8px 11px; border-bottom: 1px solid #24324d; text-align: left; }
-    th { background: #0c1424; color: #94a3b8; font-size: 11.5px; text-transform: uppercase; }
+    .kicker-row { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
+    .rule { width: 38px; height: 3px; background: #DC2626; display: inline-block; }
+    .kicker { font-family: Consolas, monospace; font-size: 11px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: #7D8590; }
+    h1 { font-size: 62px; font-weight: 700; color: #F5F7FA; letter-spacing: -0.02em; line-height: 1.05; }
+    h2 { font-size: 28px; font-weight: 600; color: #F5F7FA; line-height: 1.2; }
+    .lead { font-size: 15px; color: #C9D1D9; margin-top: 10px; max-width: 980px; line-height: 1.45; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; margin-top: 18px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; margin-top: 18px; }
+    .panel { background: #13161B; border: 1px solid #242933; padding: 18px 20px; }
+    .panel h3 { font-size: 14px; color: #F5F7FA; margin-bottom: 8px; font-weight: 600; }
+    .panel p, .panel li { font-size: 13.5px; color: #C9D1D9; line-height: 1.48; }
+    .panel ul { padding-left: 16px; }
+    .panel li { margin-bottom: 7px; }
+    .metric { font-family: Consolas, monospace; font-size: 32px; font-weight: 700; color: #F5F7FA; font-variant-numeric: tabular-nums; }
+    .metric.crimson { color: #DC2626; }
+    .metric.safe { color: #10B981; }
+    .eq { font-family: "Cambria Math", "STIX Two Math", Georgia, serif; font-size: 19px; color: #F5F7FA; text-align: center; padding: 14px 8px; }
+    .eq-lbl { font-family: Consolas, monospace; font-size: 10px; color: #7D8590; letter-spacing: 0.08em; text-transform: uppercase; }
+    table { width: 100%; border-collapse: collapse; font-size: 12.8px; margin-top: 14px; }
+    th, td { padding: 8px 10px; border-bottom: 1px solid #242933; text-align: left; }
+    th { background: #0E1116; color: #F5F7FA; font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; }
+    .num { text-align: right; font-family: Consolas, monospace; font-variant-numeric: tabular-nums; }
     .footer {
-      display: flex; justify-content: space-between; font-size: 12.5px; color: #64748b;
-      border-top: 1px solid #1e293b; padding-top: 10px;
+      display: flex; justify-content: space-between; font-family: Consolas, monospace;
+      font-size: 11px; color: #7D8590; border-top: 1px solid #242933; padding-top: 10px;
     }
-    .highlight-strip {
-      background: rgba(16,185,129,0.14); border: 1px solid rgba(16,185,129,0.45);
-      border-radius: 10px; padding: 12px 16px; font-size: 14.5px; color: #a7f3d0; margin-top: 12px;
-    }
+    .shot { width: 100%; height: 310px; object-fit: contain; background: #000000; display: block; border: 1px solid #242933; }
+    .cap { font-size: 11px; color: #7D8590; margin-top: 8px; }
+    .proof-img { width: 100%; height: 190px; object-fit: contain; background: #000000; display: block; }
   </style>
 </head>
 <body>
-  <div class="print-bar">Export to PDF (&lt;=50 MB): Press Ctrl + P -&gt; Destination: Save as PDF -&gt; Layout: Landscape -&gt; Margins: None -&gt; Enable Background Graphics.</div>
+  <div class="print-bar">Print to PDF: Ctrl + P -> Landscape -> Margins: None -> Enable Background Graphics (Matches NIVIS_Pitch_Deck.pptx 1:1).</div>
 
-  <!-- SLIDE 1: COVER -->
+  <!-- SLIDE 1 -->
   <section class="slide">
     <div>
-      <span class="tag">Road Safety Innovation Challenge &amp; Hackathon 2027 | IIT Madras CoERS x PanIIT Odisha</span>
-      <h1 style="margin-top:30px;">NIVIS</h1>
-      <p style="font-size:22px;color:#fbbf24;font-weight:700;margin-top:6px;">Night Infrared Visibility &amp; IRC Speed</p>
-      <p class="sub" style="font-size:21px;color:#e2e8f0;margin-top:14px;">
-        Offline Mobile Visibility-Bounded Safe Speed (<code>OHI</code>), Clamped Village/Highway Advisory, and Crowdsourced CoERS <em>Sanjaya</em> Night-Audit Platform
-      </p>
-      <div class="grid-3" style="margin-top:42px;">
+      <div class="kicker-row"><span class="rule"></span><span class="kicker">Track 1: Safer Speeds on Rural Roads and Highways | CoERS IIT Madras x PanIIT Odisha 2027</span></div>
+      <h1 style="margin-top:26px;">NIVIS</h1>
+      <p style="font-size:23px;color:#C9D1D9;margin-top:8px;">Night Infrared Visibility &amp; IRC Speed</p>
+      <p class="lead">Offline visibility-bounded speed instrument and CoERS Sanjaya night-audit platform for unlit Indian rural highways.</p>
+      <div class="grid-3" style="margin-top:44px;">
         <div class="panel">
-          <div class="metric amber">INR 0 PoC Today</div>
-          <p style="margin-top:6px;">Tier-1 Airplane-Mode Offline PWA on any budget Android phone (+INR 1,500 Tier-2 850 nm optical roadmap)</p>
+          <div class="metric crimson">70.8%</div>
+          <p style="margin-top:8px;">India rural fatality share (MoRTH 2024); Odisha severity 50.7 deaths / 100 crashes.</p>
         </div>
         <div class="panel">
-          <div class="metric red">70.8% Rural</div>
-          <p style="margin-top:6px;">Track 1: Safer Speeds on Rural Roads &amp; Highways (Odisha severity: 50.7 deaths/100 crashes)</p>
+          <div class="metric safe">INR 0</div>
+          <p style="margin-top:8px;">Tier-1 Airplane-Mode PWA live today (+INR 1,500 exterior 850 nm optical roadmap).</p>
         </div>
         <div class="panel">
-          <div class="metric">Sanjaya Ready</div>
-          <p style="margin-top:6px;">Turns overnight buses &amp; patrol phones into free night-glare blackspot auditors (GeoJSON + offline SVG)</p>
+          <div class="metric">157</div>
+          <p style="margin-top:8px;">Real Indian IDD-AW frames benchmarked on unmodified code + 28 automated tests.</p>
         </div>
       </div>
     </div>
     <div class="footer">
-      <span>Theme 1: Safer Speeds on Rural Roads and Highways</span>
-      <span>Slide 1 / 9</span>
+      <span>Team StellarieX | Shivansh Sahni, Dhrrishit V Deka, Vaishnavi Mishra, Namratha A. S.</span>
+      <span>Live PWA: https://nivis-chi.vercel.app | 01 / 09</span>
     </div>
   </section>
 
-  <!-- SLIDE 2: 1. NOVELTY (REQUIRED FIRST!) -->
+  <!-- SLIDE 2 -->
   <section class="slide">
     <div>
-      <span class="tag">1. Novelty: What Is New and Why It Matters</span>
-      <h2>Three Physics &amp; Safety Breakthroughs Missing From Existing Tools</h2>
+      <div class="kicker-row"><span class="rule"></span><span class="kicker">01 / Novelty &amp; Core Physics</span></div>
+      <h2>Visibility-Bounded Speed Physics Replacing Static Night Blindness</h2>
+      <p class="lead">Fixed ANPR cameras cost INR 10-15L and miss untolled rural roads; OEM ADAS costs INR 2.5L+. NIVIS couples live glare-reduced visibility with IRC:73 braking distance on any budget Android phone.</p>
       <div class="grid-3">
-        <div class="panel" style="border-color:#f59e0b;">
-          <h3>1. Clamped <code>OHI</code> + <code>UNASSESSABLE</code> Gate</h3>
-          <p>Replaces static daytime signs with live <strong><code>V_advisory = min(V_vis, V_curve, V_posted)</code></strong> (never recommending above village limits), asymmetric human dark-adaptation recovery (tau=2.5 s), and an explicit <code>UNASSESSABLE</code> fail-safe for occlusion, blur, or stale GPS.</p>
+        <div class="panel">
+          <div class="eq-lbl">Stopping Sight Distance</div>
+          <div class="eq">d<sub>stop</sub> = v(t<sub>r</sub> + t<sub>air</sub>) + v<sup>2</sup> / (2 g &mu;<sub>eff</sub>)</div>
         </div>
-        <div class="panel" style="border-color:#10b981;">
-          <h3>2. Exterior <code>850 nm</code> Optical Roadmap</h3>
-          <p>Solves the visible-light photon wall on dark clothing: <strong>dyed black cotton reflects 45-80% at 850 nm</strong> while <strong>6000K White LEDs emit &lt;3%</strong>. External IP65 bumper mounting prevents windshield backscatter (realistic 35-55 m reach, IEC 62471 Class 1 capped).</p>
+        <div class="panel">
+          <div class="eq-lbl">Overdrive Hazard Index</div>
+          <div class="eq">OHI = d<sub>stop</sub> / D<sub>vis</sub></div>
         </div>
-        <div class="panel" style="border-color:#38bdf8;">
-          <h3>3. Dual-Use Free <em>Sanjaya</em> Audit</h3>
-          <p>Replaces INR 12L retroreflectometer vans: overnight OSRTC buses &amp; patrol phones log 2 KB offline glare/OHI hotspots across <strong>untolled rural roads</strong>, exporting <strong>CoERS <em>Sanjaya</em> GeoJSON</strong> with an offline SVG corridor fallback.</p>
+        <div class="panel">
+          <div class="eq-lbl">Statutory Speed Clamp</div>
+          <div class="eq">V<sub>advisory</sub> = min(V<sub>vis</sub>, V<sub>curve</sub>, V<sub>posted</sub>)</div>
         </div>
       </div>
       <table>
-        <thead>
-          <tr><th>Approach</th><th>Cost</th><th>Untolled Rural Roads?</th><th>6000K LED Glare &amp; Black Cloth?</th><th>Enforces Safe Speed &amp; Limits?</th></tr>
-        </thead>
+        <thead><tr><th>Approach</th><th>Unit Cost</th><th>Untolled Rural?</th><th>Night Glare &amp; Dark Cloth</th><th>Safety &amp; Audit Output</th></tr></thead>
         <tbody>
-          <tr><td>Fixed ANPR / Radar Speed Camera</td><td>INR 10-15L</td><td>No (Expressways only)</td><td>Blinded at night/rain</td><td>Passive fine weeks later</td></tr>
-          <tr><td>Luxury Car ADAS / Thermal</td><td>INR 2.5L+</td><td>Limited (Western lanes)</td><td>Thermal works, unaffordable</td><td>No rural OHI audit map</td></tr>
-          <tr style="background:rgba(16,185,129,0.14);"><td><strong>NIVIS (Tier-1 PoC / Tier-2 Roadmap)</strong></td><td><strong>INR 0 / 1,500</strong></td><td><strong>100% Yes (Airplane Mode)</strong></td><td><strong>Honest OHI (T1) / 35-55m NIR (T2)</strong></td><td><strong>Yes: Clamped HUD + Offline WAV + Sanjaya</strong></td></tr>
+          <tr><td>Fixed ANPR / Radar Camera</td><td>INR 10-15L</td><td>No (Tolled only)</td><td>Degrades in glare and rain</td><td>Post-hoc fine weeks later</td></tr>
+          <tr><td>OEM ADAS / Thermal</td><td>INR 2.5L+</td><td>Limited</td><td>Thermal works; unaffordable</td><td>No CoERS Sanjaya GIS export</td></tr>
+          <tr><td><strong>NIVIS Tier-1 / Tier-2 Roadmap</strong></td><td><strong>INR 0 / 1,500</strong></td><td><strong>Yes (Offline PWA)</strong></td><td><strong>OHI speed cap (T1); 35-55 m NIR (T2)</strong></td><td><strong>Clamped HUD + WAV + Sanjaya</strong></td></tr>
         </tbody>
       </table>
     </div>
-    <div class="footer"><span>Card 04 Topic 1: Novelty First</span><span>Slide 2 / 9</span></div>
+    <div class="footer"><span>NIVIS | Team StellarieX | https://nivis-chi.vercel.app</span><span>02 / 09</span></div>
   </section>
 
-  <!-- SLIDE 3: 2. THE SOLUTION -->
+  <!-- SLIDE 3 -->
   <section class="slide">
     <div>
-      <span class="tag">2. The Solution: How It Works and Who Uses It</span>
-      <h2>Airplane-Mode Offline Mobile Architecture Built for Real Rural India</h2>
+      <div class="kicker-row"><span class="rule"></span><span class="kicker">02 / Physics Engine &amp; v2.0.0</span></div>
+      <h2>Quadratic Safe Speed, Human Glare Decay &amp; Proactive Safety Suite</h2>
       <div class="grid-2">
         <div class="panel">
-          <h3>On-Device Pipeline (480x270 ROI, &lt;12 ms JS CPU)</h3>
-          <ul>
-            <li><strong>Fail-Safe <code>UNASSESSABLE</code> Gate:</strong> Suppresses false speed estimates on covered lens, severe blur/defocus, or stale (&gt;3 s) / low-accuracy (&gt;25 m) live GPS.</li>
-            <li><strong>1D Local-Beam Normalization &amp; Glare Subtraction:</strong> Identical Python/JS algorithm removes smooth headlight-cone bias and subtracts radial veiling glare.</li>
-            <li><strong>Wiper Mask, Horizon Lock &amp; 3-Frame Stacking:</strong> Rejects wiper sweeps, cancels rural pothole shake, and reduces cheap CMOS shot noise.</li>
-            <li><strong>Human-Factors HUD &amp; Offline Audio:</strong> Floor-to-5 km/h advisory, OHI hysteresis (&gt;1.15x for 1s / clear &lt;0.95x), 8s cooldown, 4 precached Web Audio WAV cues, pitch-black red Night Cockpit HUD.</li>
-          </ul>
+          <div class="eq-lbl">Analytical Safe-Speed Solver (km/h)</div>
+          <div class="eq">V<sub>vis</sub> = 3.6 a (&minus;t<sub>r</sub> + &radic;(t<sub>r</sub><sup>2</sup> + 2 D<sub>vis</sub> / a)), &nbsp; a = g &mu;<sub>eff</sub></div>
         </div>
         <div class="panel">
-          <h3>Who Uses It (Clear Deployment Roles)</h3>
-          <ul>
-            <li><strong>Overnight State Buses &amp; Freight Fleets (OSRTC):</strong> Immediate Tier-1 INR 0 rollout + primary Phase-2 Tier-2 (INR 1,500) adopters; logs blind-overspeeding km for fleet safety oversight.</li>
-            <li><strong>Rural Commuters &amp; Highway Cabs:</strong> Free Tier-1 offline PWA on existing INR 6,000 smartphones clipped to an INR 150 mount (zero mobile data cost).</li>
-            <li><strong>NHAI, State PWD &amp; CoERS <em>Sanjaya</em>:</strong> Ingests automated 2 KB crowdsourced night-glare GeoJSON to prioritize INR 38K-2.1L anti-glare screens, solar lights &amp; chevrons.</li>
-          </ul>
-          <div class="highlight-strip" style="font-size:13.5px;">
-            <strong>Android UVC Honesty:</strong> Tier-1 runs in any browser today; Tier-2 USB-C UVC works via browser on desktop/Android 14+ Camera2-UVC and via a lightweight native <code>libuvc</code> bridge on older Android Go phones.
-          </div>
+          <div class="eq-lbl">Asymmetric Human Glare Recovery</div>
+          <div class="eq">g<sub>t</sub> = 0.65 g<sub>raw</sub> + 0.35 g<sub>t&minus;1</sub> (attack), &nbsp; &tau; = 2.5 s (decay)</div>
         </div>
       </div>
+      <table style="margin-top:20px;">
+        <thead><tr><th>v2.0.0 Module (Live in Code)</th><th>Signal &amp; Physics</th><th>Live Safety Outcome</th></tr></thead>
+        <tbody>
+          <tr><td>1. IMU Roughness &amp; Near-Miss</td><td>Phone accelerometer IRI proxy &rarr; up to 28% &mu;<sub>eff</sub> loss + &ge;0.40g brake</td><td>Auto-tags Compound Near-Miss blackspots before fatal crashes</td></tr>
+          <tr><td>2. CoERS DDHI Budget Optimizer</td><td>Nilsson-Elvik rural power law (n = 4.1) + Wramborg VRU curve + 0/1 knapsack</td><td>Ranks Odisha corridor fixes within DRSC budget (INR 3L-10L)</td></tr>
+          <tr><td>3. 500 m Offline Geofence Shield</td><td>Cached Sanjaya corridors + Haversine distance (zero network)</td><td>Pre-warns drivers 500 m ahead of known dark glare blackspots</td></tr>
+          <tr><td>4. Circadian Night Envelope</td><td>Device clock (00:00-05:59 AM) + drive duration (zero face camera, zero PII)</td><td>Scales t<sub>r</sub> up to +0.80 s (+10.8 m margin at 78 km/h, 3 AM)</td></tr>
+        </tbody>
+      </table>
     </div>
-    <div class="footer"><span>Card 04 Topic 2: The Solution</span><span>Slide 3 / 9</span></div>
+    <div class="footer"><span>NIVIS | Team StellarieX | https://nivis-chi.vercel.app</span><span>03 / 09</span></div>
   </section>
 
-  <!-- SLIDE 4: 3. CURRENT STAGE -->
+  <!-- SLIDE 4 -->
   <section class="slide">
     <div>
-      <span class="tag">3. Current Stage: Working Tier-1 PoC + Tier-2 Optical Roadmap</span>
-      <h2>Reproducible From Repo in 3 Commands, With Dedicated Real-Video CLI</h2>
+      <div class="kicker-row"><span class="rule"></span><span class="kicker">03 / Working Tier-1 PoC</span></div>
+      <h2>Live Offline Mobile PWA: Field Instrument &amp; Scotopic Night HUD</h2>
       <div class="grid-2">
         <div class="panel">
-          <h3>Tier-1: Working PoC Today (Delivered in ZIP)</h3>
-          <ul>
-            <li><strong>Airplane-Mode Mobile PWA:</strong> 480x270 on-device engine, Horizon Y-offset slider (35-65%), live camera/MP4 upload, 4 precached WAV cues, Night Cockpit HUD, and <code>UNASSESSABLE</code> test mode.</li>
-            <li><strong>Odisha <em>Sanjaya</em> Map + Offline SVG Fallback:</strong> 6 real NH-16 &amp; untolled SH corridors, live logging, and 1-click GeoJSON download.</li>
-            <li><strong>Dual Verification Scripts:</strong> <code>scripts/benchmark_failures.py</code> (Controlled Synthetic Physics Stress-Test + fail-safe unit tests) and <code>scripts/evaluate_real_video.py</code> (evaluates any real night <code>.mp4</code> clip with p50/p95 ms and proof frames).</li>
-          </ul>
+          <img class="shot" src="../results/ui_screenshots/ui_workbench_split.png" alt="NIVIS Live Field Instrument" />
+          <p class="cap">Live Field Instrument: 480&times;270 ROI, clamped advisory gauge, blind-gap ruler &amp; looming TTC.</p>
         </div>
         <div class="panel">
-          <h3>Tier-2: Validated Optical Extension / Hardware Roadmap</h3>
-          <ul>
-            <li><strong>Completed:</strong> Spectral physics validation, INR 1,500 BOM (OV2710/IMX291 NoIR INR 600 + 850 nm filter INR 150 + external IP65 bumper/grille emitter INR 650 + shroud INR 100), and IEC 62471 Class 1 safety architecture.</li>
-            <li><strong>Honest Remaining Gap:</strong> Physical 850 nm pod assembly and multi-phone field testing on real NH-16 night traffic (dashboard reflection, H.264 dark-block noise, rain droplets, auto-exposure pumping) are next in Phase 1.</li>
-          </ul>
-          <div class="highlight-strip" style="background:rgba(245,158,11,0.14);border-color:#f59e0b;color:#fde68a;font-size:13.5px;">
-            <strong>Zero Fabricated Results:</strong> Synthetic stress-test numbers are explicitly labeled synthetic; real-clip evaluation runs directly through <code>scripts/evaluate_real_video.py</code>.
-          </div>
+          <img class="shot" src="../results/ui_screenshots/ui_night_hud.png" alt="NIVIS OLED Night Cockpit HUD" />
+          <p class="cap">OLED Night Cockpit HUD: true #000000 black + scotopic red + precached offline WAV cues.</p>
         </div>
       </div>
+      <div class="panel" style="margin-top:16px;">
+        <p><strong>Verified Engineering Quality:</strong> 28 Python tests + JS lifecycle suite PASS (0 unsafe DOM sinks) | 0 leaks across 34 commits (gitleaks) | 0 errors at 100 concurrent users (autocannon, 71-73 ms p50) | Mobile Lighthouse 99 Perf / 100 A11y / 100 BP / 100 SEO. The 114.23 s demo video demonstrates the core Tier-1 offline PWA + Sanjaya workflow; live v2.0.0 runs at https://nivis-chi.vercel.app.</p>
+      </div>
     </div>
-    <div class="footer"><span>Card 04 Topic 3: Current Stage</span><span>Slide 4 / 9</span></div>
+    <div class="footer"><span>NIVIS | Team StellarieX | https://nivis-chi.vercel.app</span><span>04 / 09</span></div>
   </section>
 
-  <!-- SLIDE 5: 4. ROAD SAFETY IMPACT & HONEST VERIFICATION -->
+  <!-- SLIDE 5 -->
   <section class="slide">
     <div>
-      <span class="tag">4. Road Safety Impact &amp; Controlled Synthetic Stress-Test</span>
-      <h2>Deterministic Edge-Case Verification &amp; Honest Failure Boundaries</h2>
+      <div class="kicker-row"><span class="rule"></span><span class="kicker">04 / Deterministic Verification</span></div>
+      <h2>Controlled Synthetic Physics Stress-Test (14.0 ms Median CPU)</h2>
+      <div class="panel" style="padding:10px;margin-top:12px;">
+        <img src="../results/benchmark_charts.png" alt="Synthetic Benchmark Charts" style="width:100%;height:230px;object-fit:contain;display:block;" />
+      </div>
       <table>
-        <thead>
-          <tr><th>Controlled Synthetic Condition (Speed / Posted)</th><th>Raw Baseline</th><th>Tier-1 INR 0 Phone</th><th>Tier-2 850nm Roadmap</th><th>Tier-1 OHI -&gt; Clamped V_adv (HUD)</th></tr>
-        </thead>
+        <thead><tr><th>Synthetic Condition</th><th class="num">Raw Baseline</th><th class="num">Tier-1 Phone</th><th class="num">Tier-2 850 nm</th><th class="num">Tier-1 OHI &rarr; V<sub>adv</sub> (km/h)</th></tr></thead>
         <tbody>
-          <tr><td>1. 6000K LED Glare + Unlit Cattle (78 / 80 km/h)</td><td>41.5m (11% rec)</td><td><strong>82.0m (100%, 0 FP)</strong></td><td><strong>82.0m (100%, 0 FP)</strong></td><td>1.97x -&gt; <strong>50.4 (HUD 50 km/h)</strong></td></tr>
-          <tr><td>2. Pitch-Black + Black Cotton (72 / 80, Photon Wall)</td><td>0.0m (Blind)</td><td><span style="color:#fbbf24;">28.0m (20%, Photon Wall)</span></td><td><strong>82.0m (100%, 0 FP)</strong></td><td>1.67x -&gt; <strong>51.7 (HUD 50 km/h)</strong></td></tr>
-          <tr><td>3. Pitch-Black + Parked Tractor (75 / 80, Heavy Bus)</td><td>0.0m (Blind)</td><td>28.0m (20%, 0 FP)</td><td><strong>82.0m (100%, 0 FP)</strong></td><td>2.01x -&gt; <strong>47.9 (HUD 45 km/h)</strong></td></tr>
-          <tr><td>4. Heavy Monsoon Rain + Wipers (70 / 80, Rain)</td><td>82m (<strong>10 FP</strong>)</td><td><strong>73.0m (0 FP, 3/3 wipers)</strong></td><td><strong>80.5m (0 FP)</strong></td><td>4.19x -&gt; <strong>28.4 (HUD 25 km/h, wet mu)</strong></td></tr>
-          <tr><td>5. Older Halogen Truck (IR) + Bumps (76 / 80, Bus)</td><td>64.0m (2% rec)</td><td>80.5m (98%, 0 FP)</td><td>82.0m (Halogen IR limit)</td><td>2.12x -&gt; <strong>47.0 (HUD 45 km/h)</strong></td></tr>
-          <tr style="background:rgba(16,185,129,0.12);"><td>6. Daytime Rural Village (75 / <strong>40 Posted</strong>)</td><td>47.5m (2% rec)</td><td>40.0m (38%, 0 FP)</td><td>40.0m (38%, 0 FP)</td><td>0.74x -&gt; <strong>40.0 (HUD 40, CLAMPED)</strong></td></tr>
+          <tr><td>1. LED Glare + Cattle</td><td class="num">41.5 m (0 FP)</td><td class="num">82.0 m (0 FP)</td><td class="num">82.0 m (0 FP)</td><td class="num">1.97&times; &rarr; 50.4 (HUD 50)</td></tr>
+          <tr><td>2. Black Clothes (Photon)</td><td class="num">0.0 m (0 FP)</td><td class="num">28.0 m (0 FP)</td><td class="num">82.0 m (0 FP)</td><td class="num">1.67&times; &rarr; 51.7 (HUD 50)</td></tr>
+          <tr><td>3. Parked Tractor (Bus)</td><td class="num">0.0 m (0 FP)</td><td class="num">28.0 m (0 FP)</td><td class="num">82.0 m (0 FP)</td><td class="num">2.01&times; &rarr; 47.9 (HUD 45)</td></tr>
+          <tr><td>4. Heavy Rain + Wipers</td><td class="num">82.0 m (10 FP)</td><td class="num">73.0 m (0 FP)</td><td class="num">80.5 m (0 FP)</td><td class="num">4.19&times; &rarr; 28.4 (HUD 25)</td></tr>
+          <tr><td>5. Halogen IR + Bumps</td><td class="num">64.0 m (0 FP)</td><td class="num">80.5 m (0 FP)</td><td class="num">82.0 m (0 FP)</td><td class="num">2.12&times; &rarr; 47.0 (HUD 45)</td></tr>
+          <tr><td>6. Village (40 Limit)</td><td class="num">47.5 m (0 FP)</td><td class="num">40.0 m (0 FP)</td><td class="num">40.0 m (0 FP)</td><td class="num">0.74&times; &rarr; 40.0 (HUD 40) [CLAMP]</td></tr>
         </tbody>
       </table>
-      <div class="grid-2" style="margin-top:12px;">
-        <div class="panel" style="padding:12px 16px;">
-          <h3 style="font-size:14.5px;">Fail-Safe &amp; Real-Video Verification</h3>
-          <p style="font-size:13.5px;"><strong>All Fail-Safe Checks PASS:</strong> Occluded lens, severe blur, stale GPS (&gt;3s), and poor GPS (&gt;25m) trigger <code>UNASSESSABLE</code>; glare attack/decay (0.65 -&gt; 0.436 at 1s) &amp; hysteresis verified. Real night <code>.mp4</code> clips audited via <code>scripts/evaluate_real_video.py</code>.</p>
+    </div>
+    <div class="footer"><span>All fail-safes PASS: Occluded, Blur, Stale/Poor GPS, 3/3 wipers masked, p95 40.41 ms</span><span>05 / 09</span></div>
+  </section>
+
+  <!-- SLIDE 6 -->
+  <section class="slide">
+    <div>
+      <div class="kicker-row"><span class="rule"></span><span class="kicker">05 / Real Indian Road Data</span></div>
+      <h2>IDD-AW Real Indian Benchmark: 157 Frames (Unmodified Engine)</h2>
+      <p class="lead">IDD-AW (Shaik et al., WACV 2024; val split; 480&times;270; tier1_phone_rgb). Sparse snapshots without GPS speed; test speeds are assumed inputs.</p>
+      <table>
+        <thead><tr><th>Condition</th><th>IDD-AW Drives (N)</th><th class="num">Latency p50 / p95</th><th class="num">Glare %</th><th class="num">Med D<sub>vis</sub></th><th class="num">Med OHI</th><th class="num">Med V<sub>adv</sub> (km/h)</th></tr></thead>
+        <tbody>
+          <tr><td>Daytime (65 / 40)</td><td>val/105, val/91 (37)</td><td class="num">71.81 / 147.72 ms</td><td class="num">94.6%</td><td class="num">33.9 m</td><td class="num">2.43&times;</td><td class="num">35.8 (HUD 35)</td></tr>
+          <tr><td>Night (72 / 80)</td><td>val/106, val/22 (40)</td><td class="num">41.05 / 97.10 ms</td><td class="num">35.0%</td><td class="num">57.5 m</td><td class="num">1.67&times;</td><td class="num">51.4 (HUD 50)</td></tr>
+          <tr><td>Dusk (75 / 80)</td><td>val/149, val/80 (40)</td><td class="num">37.77 / 65.60 ms</td><td class="num">32.5%</td><td class="num">58.0 m</td><td class="num">1.78&times;</td><td class="num">51.7 (HUD 50)</td></tr>
+          <tr><td>Rain (65 / 60)</td><td>val/41, val/26 (40)</td><td class="num">78.09 / 111.35 ms</td><td class="num">100.0%</td><td class="num">17.6 m</td><td class="num">6.34&times;</td><td class="num">19.5 (HUD 15)</td></tr>
+        </tbody>
+      </table>
+      <div class="panel" style="margin-top:20px;border-color:#F59E0B;">
+        <p><strong>Honest Findings:</strong> Single-frame median latency is 62.84 ms (p95 115.07 ms). Real frames exposed daytime overcast/shade glare misclassification (37/37 frames) and 73.9% false wiper masking on sparse snapshot jumps in sequential diagnostic mode.</p>
+      </div>
+    </div>
+    <div class="footer"><span>NIVIS | Team StellarieX | https://nivis-chi.vercel.app</span><span>06 / 09</span></div>
+  </section>
+
+  <!-- SLIDE 7 -->
+  <section class="slide">
+    <div>
+      <div class="kicker-row"><span class="rule"></span><span class="kicker">06 / Visual Proof (IDD-AW)</span></div>
+      <h2>Annotated Side-by-Side Real Indian Road Proof Frames</h2>
+      <div class="grid-2">
+        <div class="panel" style="padding:10px;"><img class="proof-img" src="../results/real_proof_frames/proof_daytime.png" alt="Daytime proof" /><p class="cap">DAYTIME | val/91 | GLARE_VEIL_ECLIPSE | g=0.65 | D<sub>vis</sub>=33.9 m | OHI=2.43&times;</p></div>
+        <div class="panel" style="padding:10px;"><img class="proof-img" src="../results/real_proof_frames/proof_night.png" alt="Night proof" /><p class="cap">NIGHT | val/106 | NIGHT_STACK_FREESPACE | g=0.023 | D<sub>vis</sub>=57.1 m | OHI=1.69&times;</p></div>
+        <div class="panel" style="padding:10px;"><img class="proof-img" src="../results/real_proof_frames/proof_dusk.png" alt="Dusk proof" /><p class="cap">DUSK | val/149 | NIGHT_STACK_FREESPACE | g=0.0 | D<sub>vis</sub>=58.0 m | OHI=1.78&times;</p></div>
+        <div class="panel" style="padding:10px;"><img class="proof-img" src="../results/real_proof_frames/proof_rain.png" alt="Rain proof" /><p class="cap">RAIN | val/41 | GLARE_VEIL_ECLIPSE | g=0.65 | D<sub>vis</sub>=17.6 m | OHI=6.34&times;</p></div>
+      </div>
+    </div>
+    <div class="footer"><span>NIVIS | Team StellarieX | https://nivis-chi.vercel.app</span><span>07 / 09</span></div>
+  </section>
+
+  <!-- SLIDE 8 -->
+  <section class="slide">
+    <div>
+      <div class="kicker-row"><span class="rule"></span><span class="kicker">07 / Limits &amp; Tier-2 Hardware</span></div>
+      <h2>Physical Boundaries &amp; Exterior INR 1,500 850 nm Roadmap</h2>
+      <div class="grid-2">
+        <div class="panel">
+          <h3>Observed Real-World &amp; Physics Limits</h3>
+          <ul>
+            <li>Daytime overcast sky/shade trips night-glare gate on 37/37 IDD-AW daytime frames.</li>
+            <li>Compact night headlights on val/106 underestimated glare (raw g = 0.036).</li>
+            <li>Sparse snapshot jumps trigger 73.9% false wiper masking in sequential mode.</li>
+            <li>Tier-1 visible photon wall: black cotton absorbs 96.5% light past ~28 m; OHI caps speed.</li>
+            <li>Tier-2 850 nm (35-55 m reach): carbon-black tires/wet tar stay dark; Halogen emits ~46% IR; IEC 62471 Class 1 eye-safety cap required.</li>
+          </ul>
         </div>
-        <div class="panel" style="padding:12px 16px;border-color:#f59e0b;">
-          <h3 style="font-size:14.5px;">Honest Real-World Failure Modes</h3>
-          <p style="font-size:13.5px;">Dashboard reflections, H.264 dark-block noise, rain droplets on glass, auto-exposure pumping, carbon-black tires/wet tar low 850 nm reflectance, and Halogen IR emission: <strong>OHI Safe Speed Capping + UNASSESSABLE act as hard fallbacks.</strong></p>
+        <div class="panel">
+          <h3>Tier-2 Exterior IP65 BOM (Est. INR 1,500)</h3>
+          <table>
+            <thead><tr><th>Component</th><th class="num">Est. INR</th></tr></thead>
+            <tbody>
+              <tr><td>USB-C UVC NoIR Camera (OV2710 / IMX291)</td><td class="num">600</td></tr>
+              <tr><td>850 nm &plusmn; 25 nm OD3 Bandpass Filter</td><td class="num">150</td></tr>
+              <tr><td>External IP65 12V IR Emitter (IEC Class 1)</td><td class="num">650</td></tr>
+              <tr><td>Anti-Reflection Shroud + Grille Mount</td><td class="num">100</td></tr>
+              <tr><td><strong>Total Add-On (35-55 m realistic reach)</strong></td><td class="num"><strong>1,500</strong></td></tr>
+            </tbody>
+          </table>
         </div>
       </div>
     </div>
-    <div class="footer"><span>Card 04 Topic 4: Impact &amp; Verification (scripts/benchmark_failures.py + scripts/evaluate_real_video.py)</span><span>Slide 5 / 9</span></div>
+    <div class="footer"><span>NIVIS | Team StellarieX | https://nivis-chi.vercel.app</span><span>08 / 09</span></div>
   </section>
 
-  <!-- SLIDE 6: 5. FEASIBILITY & ADOPTION -->
+  <!-- SLIDE 9 -->
   <section class="slide">
     <div>
-      <span class="tag">5. Feasibility &amp; Adoption: Who Deploys, Cost, and Odisha Pilot</span>
-      <h2>Low-Friction 90-Day Pilot on NH-16 Odisha With Clear Post-Pilot Economics</h2>
+      <div class="kicker-row"><span class="rule"></span><span class="kicker">08 / Deployment &amp; Team</span></div>
+      <h2>Team StellarieX: Pilot Plan, Future Scope &amp; Verified Links</h2>
       <div class="grid-3">
         <div class="panel">
-          <h3>Pilot Anchor Partners</h3>
+          <h3>Pilot &amp; Future Scope</h3>
           <ul>
-            <li><strong>OSRTC Overnight Buses</strong> (Bhubaneswar-Berhampur NH-16)</li>
-            <li><strong>NHAI Route Patrol Vehicles</strong> &amp; Odisha Highway Police</li>
-            <li><strong>CoERS IIT Madras / Odisha Transport</strong> (<em>Sanjaya</em> GIS data ingestion)</li>
+            <li>50-vehicle Odisha pilot (~INR 36,500): 30 Tier-1 clips + 20 Tier-2 pods + hosting.</li>
+            <li>Stakeholders: OSRTC overnight buses, NHAI patrols, State PWD, CoERS Sanjaya.</li>
+            <li>30 FPS night video calibration for daytime/glare gates &amp; Android libuvc bridge.</li>
+            <li>Future Scope: Oncoming headlight optical-looming &tau; = s / s&#775; &amp; single-lamp diagnostic.</li>
           </ul>
         </div>
         <div class="panel">
-          <h3>Pilot Budget (50 Vehicles)</h3>
+          <h3>Team StellarieX</h3>
           <ul>
-            <li>30 x Tier-1 Offline PWA: <strong>INR 4,500</strong> (windshield clips only)</li>
-            <li>20 x Tier-2 External 850 nm Pods: <strong>INR 30,000</strong> (INR 1,500 each)</li>
-            <li>GeoJSON Sync Hosting: <strong>INR 2,000/yr</strong></li>
-            <li><strong>Total 50-Vehicle Pilot: ~INR 36,500</strong></li>
+            <li><strong>Shivansh Sahni:</strong> Project lead, IRC physics, vision engine, PWA, Sanjaya audit &amp; Vercel.</li>
+            <li><strong>Dhrrishit V Deka:</strong> Research, validation support, pitch and documentation review.</li>
+            <li><strong>Vaishnavi Mishra:</strong> Provenance, GPS consent, Field Instrument UI (PR #6/#16) &amp; JS tests.</li>
+            <li><strong>Namratha A. S.:</strong> Backend security, consensus, IDD-AW benchmark, tests &amp; packager.</li>
           </ul>
         </div>
         <div class="panel">
-          <h3>Post-Pilot Sustainability</h3>
+          <h3>Live Access &amp; Open License</h3>
           <ul>
-            <li>Zero roadside pole maintenance or theft risk (rides inside vehicles).</li>
-            <li>Fleet owners recover INR 1,500 pod cost from a single avoided night collision / insurance discount.</li>
-            <li>State Road Safety Funds gain continuous state-wide night audits at near-INR 0/km.</li>
+            <li>Live HTTPS PWA: https://nivis-chi.vercel.app</li>
+            <li>GitHub: https://github.com/shivansh189/nivis</li>
+            <li>Demo Video: GitHub Release v2.0.0 (114.23 s)</li>
+            <li>MIT License; IDD-AW (WACV 2024), MoRTH 2024/25, IRC:73, IEC 62471.</li>
           </ul>
         </div>
       </div>
     </div>
-    <div class="footer"><span>Card 04 Topic 5: Feasibility and Adoption</span><span>Slide 6 / 9</span></div>
-  </section>
-
-  <!-- SLIDE 7: 6. SCALABILITY -->
-  <section class="slide">
-    <div>
-      <span class="tag">6. Scalability: Beyond One Road, District, or State</span>
-      <h2>From NH-16 Odisha to 6+ Lakh km of Untolled Rural Roads Nationwide</h2>
-      <div class="grid-2">
-        <div class="panel">
-          <h3>Why NIVIS Scales Effortlessly Across India</h3>
-          <ul>
-            <li><strong>Zero Infrastructure Bottleneck:</strong> Needs no toll plazas, fiber lines, roadside speed cameras, or grid power; works immediately on untolled village roads, MDRs, SHs, and NHs.</li>
-            <li><strong>True Airplane-Mode Resilience:</strong> 480x270 pixel physics (&lt;12 ms JS CPU, &lt;35 MB RAM), precached WAV audio cues, and inline SVG corridor map run with zero cellular signal.</li>
-            <li><strong>Multilingual Audio Ready:</strong> Tiny 15 KB offline WAV prompts swap cleanly into <strong>Odia, Hindi, Tamil, Telugu, Marathi, Bengali</strong> for zero literacy barrier.</li>
-          </ul>
-        </div>
-        <div class="panel">
-          <h3>3-Stage National Rollout</h3>
-          <ul>
-            <li><strong>Stage 1 (Months 1-3, Odisha):</strong> 50 OSRTC buses + NH-16 patrol cars auditing Khurda, Puri &amp; Ganjam corridors with real night video field validation.</li>
-            <li><strong>Stage 2 (Months 4-9, Multi-State STUs):</strong> Expand to TNSTC, MSRTC, UPSRTC overnight fleets + open MoRTH <em>Sanjaya</em> Night-Visibility GeoJSON schema.</li>
-            <li><strong>Stage 3 (Year 1+, Mass Adoption):</strong> Free Tier-1 PWA distribution via RTOs &amp; cab fleets + IEC Class-1 certified Made-in-India Tier-2 pods (with native <code>libuvc</code> Android Go bridge).</li>
-          </ul>
-        </div>
-      </div>
-    </div>
-    <div class="footer"><span>Card 04 Topic 6: Scalability</span><span>Slide 7 / 9</span></div>
-  </section>
-
-  <!-- SLIDE 8: 7. TEAM -->
-  <section class="slide">
-    <div>
-      <span class="tag">7. Team: Who We Are and Our Engineering Capabilities</span>
-      <h2>Full-Stack Road-Safety Physics, Vision, and Mobile Execution</h2>
-      <div class="grid-2" style="margin-top:26px;">
-        <div class="panel">
-          <h3>Team Contributors</h3>
-          <p style="margin-top:6px;"><strong>Shivansh Sahni</strong> (Project Lead &amp; Systems Architect, VIT Bhopal University): Architecture, IRC braking physics (<code>speed_physics.py</code>), vision pipeline (<code>vision_physics.py</code>), offline PWA (<code>static/</code>), Odisha <em>Sanjaya</em> audit &amp; Tier-2 spec, and PR #3 hardening follow-up.</p>
-          <p style="margin-top:8px;"><strong>Vaishnavi Mishra</strong>: Data provenance &amp; PWA lifecycle (PR #1), logging security, consent, coarsening &amp; revocation (PR #2-#3), Field Instrument UI, OLED Night HUD &amp; JS test suite (PR #6).</p>
-          <p style="margin-top:8px;"><strong><code>namrathagowda0405</code></strong>: Security headers, rate limiting, 200 m / 60 s dedup, two-pass consensus, automated tests, IDD-AW real-world benchmarking, docs &amp; submission packager (PR #4-#5).</p>
-        </div>
-        <div class="panel">
-          <h3>Core Engineering Domains Covered</h3>
-          <ul style="margin-top:6px;">
-            <li><strong>Transport &amp; Optical Physics:</strong> IRC wet/dry braking kinematics, Holladay-Stiles veiling glare, asymmetric dark adaptation, and 850 nm spectral-split IEC 62471 safety design.</li>
-            <li><strong>Edge Signal Processing:</strong> Zero-GPU NumPy/SciPy &amp; JS TypedArray 1D local-beam parity running smoothly on budget smartphones.</li>
-            <li><strong>GIS &amp; Public Safety Integration:</strong> Real Odisha NH-16 &amp; untolled SH CoERS <em>Sanjaya</em> GeoJSON pipeline + offline SVG fallback.</li>
-          </ul>
-        </div>
-      </div>
-    </div>
-    <div class="footer"><span>Card 04 Topic 7: Team</span><span>Slide 8 / 9</span></div>
-  </section>
-
-  <!-- SLIDE 9: 8. ROADMAP & CREDITS -->
-  <section class="slide">
-    <div>
-      <span class="tag">8. Roadmap, Support Needed, and Open Attribution</span>
-      <h2>From Working Offline PoC to NH-16 Odisha Field Validation</h2>
-      <div class="grid-2">
-        <div class="panel">
-          <h3>Next 6 Months Execution Roadmap</h3>
-          <ul>
-            <li><strong>Jan 2027 (Weeks 1-4):</strong> Capture real NH-16 &amp; rural Odisha night dashcam dataset across 3 budget Android phones; benchmark real dashboard reflection, rain-droplet, and auto-exposure failure rates via <code>scripts/evaluate_real_video.py</code>.</li>
-            <li><strong>Feb-Mar 2027:</strong> Build 5 exterior IP65 bumper-mounted IEC 62471 Class-1 850 nm pods + lightweight Android Go <code>libuvc</code> bridge; verify 35-55 m dark-cloth field range.</li>
-            <li><strong>Apr-Jun 2027:</strong> Deploy 50-vehicle OSRTC + NHAI patrol pilot and publish Odisha Night-Visibility GeoJSON into <strong>CoERS <em>Sanjaya</em></strong>.</li>
-          </ul>
-        </div>
-        <div class="panel">
-          <h3>Support Needed From CoERS / PanIIT Odisha</h3>
-          <ul>
-            <li><strong>Pilot Fleet Access:</strong> Permission to mount test phones/pods on 20-50 OSRTC overnight buses &amp; NH-16 patrol vehicles.</li>
-            <li><strong>Sanjaya Schema Alignment:</strong> Technical sync with CoERS IIT Madras engineers for direct GIS ingestion.</li>
-            <li><strong>Optical Safety Certification:</strong> Lab validation of exterior 850 nm emitter beam divergence and IEC 62471 Class 1 compliance at IIT Madras.</li>
-          </ul>
-          <p style="font-size:12px;color:#94a3b8;margin-top:12px;">
-            <strong>Attribution:</strong> MoRTH 2024/2025 Reports, IRC:73 &amp; IRC:SP:84, IEC 62471, OpenStreetMap/CARTO, Leaflet.js, NumPy, SciPy, Pillow, Matplotlib.
-          </p>
-        </div>
-      </div>
-    </div>
-    <div class="footer"><span>Card 04 Topic 8: Roadmap &amp; Attribution</span><span>Slide 9 / 9</span></div>
+    <div class="footer"><span>NIVIS | Team StellarieX | https://nivis-chi.vercel.app</span><span>09 / 09</span></div>
   </section>
 </body>
 </html>
