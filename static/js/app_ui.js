@@ -154,7 +154,7 @@ let activeVideoObjectUrl = null;
 let latestMetrics = null;
 let sanjayaMap = null;
 let sanjayaMarkers = [];
-let forceOfflineMap = false;
+let forceOfflineMap = true;
 let mapRefreshSeq = 0;
 let isLoggingSanjaya = false;
 let pendingLogPayload = null;
@@ -273,6 +273,20 @@ function updateSourceAndLogMeta() {
       sourceModePill.className = "pill prov-demo";
     }
   }
+  const feedBadge = document.getElementById("previewFeedBadge");
+  const inputTag = document.getElementById("previewInputBadge");
+  if (feedBadge) {
+    const label = inputMode === "camera" ? "LIVE CAMERA" : inputMode === "video" ? "UPLOADED MP4" : "DEMO FEED";
+    feedBadge.replaceChildren(makeEl("span", null, "badge-dot"), makeEl("span", label));
+  }
+  if (inputTag) {
+    const label = inputMode === "camera" ? "CAMERA INPUT" : inputMode === "video" ? "VIDEO INPUT" : "SIMULATED INPUT";
+    inputTag.replaceChildren(makeEl("span", null, "badge-dot"), makeEl("span", label));
+  }
+  const tierBadge = document.getElementById("previewTierBadge");
+  if (tierBadge && typeof tierSelect !== "undefined" && tierSelect) {
+    tierBadge.textContent = tierSelect.value === "tier2_nir_850nm" ? "TIER 2 NIR" : "TIER 1";
+  }
   if (logPreviewMeta) {
     const hasConsent = Boolean(gpsConsentCheckbox?.checked);
     const hasFix = gpsState.lastFixMs !== null && Number.isFinite(gpsState.lat) && Number.isFinite(gpsState.lon);
@@ -303,8 +317,39 @@ function setPreviewView(mode) {
 document.querySelectorAll(".seg-btn[data-view]").forEach((btn) => {
   btn.addEventListener("click", () => setPreviewView(btn.dataset.view));
 });
-setPreviewView(window.innerWidth <= 780 ? "processed" : "split");
+setPreviewView("processed");
 updateSourceAndLogMeta();
+
+// Unified Action Panel Drawer Accordion (keeps native <details> IDs & programmatic open intact)
+const actionDrawerIds = ["controlsDrawer", "calibrationDrawer", "logSpotDrawer"];
+const actionDrawerTriggers = Array.from(document.querySelectorAll(".drawer-trigger[data-drawer-target]"));
+
+function syncActionDrawerTriggers() {
+  actionDrawerTriggers.forEach((btn) => {
+    const d = document.getElementById(btn.dataset.drawerTarget);
+    btn.setAttribute("aria-expanded", d && d.open ? "true" : "false");
+  });
+}
+
+actionDrawerTriggers.forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const targetId = btn.dataset.drawerTarget;
+    const target = document.getElementById(targetId);
+    if (!target) return;
+    const willOpen = !target.open;
+    actionDrawerIds.forEach((id) => {
+      const d = document.getElementById(id);
+      if (d && d !== target) d.open = false;
+    });
+    target.open = willOpen;
+    syncActionDrawerTriggers();
+  });
+});
+
+actionDrawerIds.forEach((id) => {
+  const d = document.getElementById(id);
+  if (d) d.addEventListener("toggle", syncActionDrawerTriggers);
+});
 
 const SCENARIO_META = {
   led_glare_backlit_cattle: { weather: "dry", lamp: "white_led", regime: "night_glare", defaultSpeed: 78, postedLimit: 80 },
@@ -352,6 +397,11 @@ function activateTab(btn, focusTab = false) {
   const targetId = btn.dataset.tab;
   const targetPanel = document.getElementById(targetId);
   if (targetPanel) targetPanel.classList.add("active");
+  const topbarSection = document.getElementById("topbarSection");
+  if (topbarSection) {
+    const sectionNames = { "tab-live": "Live", "tab-map": "Map", "tab-bench": "Tests", "tab-hw": "Spec" };
+    topbarSection.textContent = sectionNames[targetId] || btn.textContent.trim();
+  }
   if (typeof window.scrollTo === "function") {
     window.scrollTo(0, tabScrollY[targetId] || 0);
   }
@@ -698,8 +748,9 @@ tierSelect.addEventListener("change", () => {
   forceReprocessFrame = true;
   const isNir = tierSelect.value === "tier2_nir_850nm";
   document.getElementById("nivisTitle").textContent = isNir
-    ? "RIGHT: NIVIS Tier-2 (480x270 850 nm NIR Optical Roadmap)"
-    : "RIGHT: NIVIS Tier-1 (480x270 1D Parity + Veil Subtraction)";
+    ? "NIVIS Tier-2 NIR (Roadmap)"
+    : "NIVIS Tier-1 Enhanced";
+  updateSourceAndLogMeta();
   if (!document.hidden) scheduleNextTick(0);
 });
 
@@ -707,7 +758,9 @@ tierSelect.addEventListener("change", () => {
 const btnAudio = document.getElementById("btnAudio");
 btnAudio.addEventListener("click", async () => {
   audioEnabled = !audioEnabled;
-  btnAudio.textContent = audioEnabled ? "Offline Audio Cues: ON" : "Offline Audio Cues: OFF";
+  const lbl = document.getElementById("btnAudioLabel");
+  if (lbl) lbl.textContent = audioEnabled ? "Audio cues: ON" : "Audio cues";
+  else btnAudio.textContent = audioEnabled ? "Offline Audio Cues: ON" : "Offline Audio Cues: OFF";
   btnAudio.classList.toggle("active-toggle", audioEnabled);
   if (audioEnabled) {
     await initOfflineAudio();
@@ -1550,15 +1603,91 @@ function scheduleNextTick(delayMs = Math.round(1000 / currentTargetFps)) {
 }
 
 // Adaptive on-device processing loop (non-overlapping, hidden-tab aware, stale-frame safe)
+function updateSpeedGauge(speedVal, riskLevel) {
+  const track = document.getElementById("gaugeTrackArc");
+  const arc = document.getElementById("gaugeActiveArc");
+  const dot = document.getElementById("gaugeMarkerDot");
+  if (!arc || !dot || !track) return;
+
+  if (riskLevel === "UNASSESSABLE" || !Number.isFinite(speedVal)) {
+    track.setAttribute("class", "gauge-track is-unassessable");
+    arc.setAttribute("d", "");
+    dot.hidden = true;
+    return;
+  }
+
+  track.setAttribute("class", "gauge-track");
+  const clamped = Math.max(0, Math.min(100, speedVal));
+  const cx = 140;
+  const cy = 140;
+  const r = 102;
+  const theta = Math.PI * (1 - clamped / 100);
+  const ex = cx + r * Math.cos(theta);
+  const ey = cy - r * Math.sin(theta);
+  const strokeColor =
+    riskLevel === "BLIND_OVERSPEED" || riskLevel === "GLARE_BLACKOUT"
+      ? "var(--danger)"
+      : riskLevel === "CAUTION"
+        ? "var(--citron)"
+        : "var(--safe)";
+
+  arc.setAttribute("d", clamped > 0 ? `M 38 140 A ${r} ${r} 0 0 1 ${ex.toFixed(1)} ${ey.toFixed(1)}` : "");
+  arc.style.stroke = strokeColor;
+  dot.setAttribute("cx", ex.toFixed(1));
+  dot.setAttribute("cy", ey.toFixed(1));
+  dot.style.fill = strokeColor;
+  dot.hidden = false;
+}
+
+const SCENARIO_CAPTIONS = {
+  led_glare_backlit_cattle: "Rural NH-16 · 6000K LED glare + unlit cattle",
+  pitch_black_black_clothes: "Rural SH · Pitch-black matte-black pedestrian",
+  pitch_black_parked_tractor: "Rural road · Unlit stationary tractor",
+  heavy_rain_wipers_glare: "Monsoon night · Rain, wipers & wet glare",
+  halogen_glare_bumpy_road: "Rural highway · Halogen glare + bumpy surface",
+  daytime_rural_village: "Daytime village entry · 40 km/h limit",
+};
+
 function renderSafetyReadouts({ out, physics, hystState, activeSpeedKmh, postedLimit }) {
   const banner = document.getElementById("advisoryBanner");
-  const bannerClass = physics.riskLevel === "UNASSESSABLE" ? "GLARE_BLACKOUT" : physics.riskLevel;
-  banner.className = `advisory-banner ${bannerClass}`;
+  const risk = physics.riskLevel;
+  if (banner) {
+    banner.className = `speed-verdict ${risk}`;
+  }
+  const riskBadge = document.getElementById("riskBadge");
+  const riskBadgeText = document.getElementById("riskBadgeText");
+  if (riskBadge && riskBadgeText) {
+    riskBadge.className = `risk-pill ${risk}`;
+    riskBadgeText.textContent = risk.replace(/_/g, " ");
+  }
+  const headlineEl = document.getElementById("advisoryHeadline");
+  if (headlineEl) {
+    headlineEl.textContent =
+      risk === "UNASSESSABLE"
+        ? "Sensor unassessable — advisory suppressed"
+        : risk === "GLARE_BLACKOUT"
+          ? "Glare blackout — vision severely blocked"
+          : risk === "BLIND_OVERSPEED"
+            ? "Stopping distance exceeds visible range"
+            : risk === "CAUTION"
+              ? "Reduced margin or speed limit active"
+              : "Stopping distance within visible range";
+  }
   document.getElementById("advisoryText").textContent = physics.advisory;
   document.getElementById("visionModePill").textContent = `${out.nivis.modeUsed} | ${physics.visionStatus}`;
 
+  const previewCap = document.getElementById("previewSceneCaption");
+  if (previewCap) {
+    previewCap.textContent =
+      inputMode === "camera"
+        ? "Live camera · Active device feed"
+        : inputMode === "video"
+          ? "Uploaded clip · Dashcam session video"
+          : SCENARIO_CAPTIONS[scenarioSelect.value] || "Rural road · Simulated scene";
+  }
+
   if (assessPill) {
-    if (physics.riskLevel === "UNASSESSABLE") {
+    if (risk === "UNASSESSABLE") {
       assessPill.textContent = "UNASSESSABLE";
       assessPill.className = "pill danger";
     } else {
@@ -1567,61 +1696,87 @@ function renderSafetyReadouts({ out, physics, hystState, activeSpeedKmh, postedL
     }
   }
 
-  if (physics.riskLevel === "UNASSESSABLE") {
-    document.getElementById("kpiOhi").textContent = "N/A";
-    document.getElementById("kpiOhi").style.color = "#E05246";
-    document.getElementById("kpiVsafe").textContent = "UNASSESSABLE";
-    document.getElementById("kpiVsafe").style.color = "#F5D5D0";
+  const kpiVsafe = document.getElementById("kpiVsafe");
+  const kpiDvis = document.getElementById("kpiDvis");
+  const kpiDstop = document.getElementById("kpiDstop");
+  const kpiOhi = document.getElementById("kpiOhi");
+
+  if (risk === "UNASSESSABLE") {
+    updateSpeedGauge(null, "UNASSESSABLE");
+    kpiOhi.textContent = "—";
+    kpiOhi.className = "lk-val is-danger";
+    kpiOhi.style.color = "";
+    kpiVsafe.textContent = "—";
+    kpiVsafe.className = "gauge-val is-danger";
+    kpiVsafe.style.color = "";
     document.getElementById("kpiClampSub").textContent = "Speed estimate suppressed";
-    document.getElementById("kpiDvis").textContent = "N/A";
-    document.getElementById("kpiDvis").style.color = "#F5D5D0";
-    document.getElementById("kpiDstop").textContent = "N/A";
+    kpiDvis.textContent = "—";
+    kpiDvis.className = "lk-val is-danger";
+    kpiDvis.style.color = "";
+    kpiDstop.textContent = "—";
     document.getElementById("kpiGapSub").textContent = physics.unassessableReason || out.unassessableReason || "Fail-safe active";
     if (rulerVisBar && rulerGapBar && rulerStopTick && rulerStatusText && rulerScaleMax) {
       rulerVisBar.style.width = "0%";
       rulerGapBar.style.left = "0%";
       rulerGapBar.style.width = "0%";
       rulerStopTick.style.left = "0%";
-      rulerStatusText.textContent = "Suppressed - UNASSESSABLE";
+      rulerStopTick.hidden = true;
+      rulerStatusText.textContent = "Suppressed — UNASSESSABLE";
       rulerStatusText.className = "ruler-meta suppressed";
-      rulerScaleMax.textContent = "--";
+      rulerScaleMax.textContent = "—";
+      ["rulerTick25", "rulerTick50", "rulerTick75"].forEach((id) => {
+        const el = document.getElementById(id);
+        if (el) el.textContent = "—";
+      });
     }
   } else {
-    document.getElementById("kpiOhi").textContent = `${physics.ohi.toFixed(2)}x`;
-    document.getElementById("kpiOhi").style.color = physics.ohi > 1.15 ? "#E05246" : physics.ohi > 0.95 ? "#D2C77A" : "#84B89B";
+    updateSpeedGauge(physics.hudAdvisoryKmh, risk);
+    kpiOhi.textContent = `${physics.ohi.toFixed(2)}`;
+    kpiOhi.className = `lk-val ${physics.ohi > 1.15 ? "is-danger" : physics.ohi > 0.95 ? "is-warn" : "is-safe"}`;
+    kpiOhi.style.color = "";
     const circNote =
       physics.circadianDeltaS > 0
         ? ` · t_r ${physics.reactionTimeS.toFixed(2)}s (+${physics.circadianDeltaS.toFixed(2)}s circadian)`
         : "";
     document.getElementById("kpiHystSub").textContent =
       (hystState.warningActive ? "Alert State: LATCHED" : "Alert State: Clear (<0.95x)") + circNote;
-    document.getElementById("kpiVsafe").textContent = `${physics.hudAdvisoryKmh} km/h`;
-    document.getElementById("kpiVsafe").style.color = physics.ohi > 1.15 ? "#F5D5D0" : physics.ohi > 0.95 ? "#E8DF9B" : "#E7E3D7";
+    kpiVsafe.textContent = `${physics.hudAdvisoryKmh}`;
+    kpiVsafe.className = `gauge-val ${risk === "BLIND_OVERSPEED" || risk === "GLARE_BLACKOUT" ? "is-danger" : risk === "CAUTION" ? "is-warn" : ""}`;
+    kpiVsafe.style.color = "";
     document.getElementById("kpiClampSub").textContent = physics.clampedByPosted
       ? `Driven ${activeSpeedKmh} · Clamped to V_posted ${postedLimit} (V_vis ${physics.vVisKmh})`
       : `Driven ${activeSpeedKmh} · Posted ${postedLimit} · Exact ${physics.vSafeKmh}`;
-    document.getElementById("kpiDvis").textContent = `${physics.dVis} m`;
-    document.getElementById("kpiDvis").style.color = "#E7E3D7";
-    document.getElementById("kpiGlareSub").textContent = `Smoothed Glare: ${(out.glareIndex * 100).toFixed(0)}% (raw ${(out.rawGlareIndex * 100).toFixed(0)}%)`;
-    document.getElementById("kpiDstop").textContent = `${physics.dStop} m`;
+    kpiDvis.textContent = `${Math.round(physics.dVis)} m`;
+    kpiDvis.className = "lk-val";
+    kpiDvis.style.color = "";
+    document.getElementById("kpiGlareSub").textContent = `Glare ${(out.glareIndex * 100).toFixed(0)}% (raw ${(out.rawGlareIndex * 100).toFixed(0)}%)`;
+    kpiDstop.textContent = `${Math.round(physics.dStop)} m`;
     document.getElementById("kpiGapSub").textContent = `Blind Gap: ${physics.blindGapM} m`;
     if (rulerVisBar && rulerGapBar && rulerStopTick && rulerStatusText && rulerScaleMax) {
-      const scaleMax = Math.max(100, Math.ceil(Math.max(physics.dVis, physics.dStop) / 20) * 20);
+      const scaleMax = Math.max(100, Math.ceil(Math.max(physics.dVis, physics.dStop) / 25) * 25);
       const visPct = Math.min(100, (physics.dVis / scaleMax) * 100);
       const stopPct = Math.min(100, (physics.dStop / scaleMax) * 100);
       rulerVisBar.style.width = `${visPct.toFixed(1)}%`;
       if (physics.dStop > physics.dVis) {
         rulerGapBar.style.left = `${visPct.toFixed(1)}%`;
         rulerGapBar.style.width = `${Math.max(0, stopPct - visPct).toFixed(1)}%`;
-        rulerStatusText.textContent = `INSUFFICIENT: blind gap ${physics.blindGapM} m`;
+        rulerStatusText.textContent = `Blind gap: ${physics.blindGapM} m`;
         rulerStatusText.className = "ruler-meta deficit";
       } else {
         rulerGapBar.style.left = "0%";
         rulerGapBar.style.width = "0%";
-        rulerStatusText.textContent = `Margin: +${(physics.dVis - physics.dStop).toFixed(1)} m visible`;
+        rulerStatusText.textContent = `Margin: +${(physics.dVis - physics.dStop).toFixed(1)} m`;
         rulerStatusText.className = "ruler-meta ok";
       }
-      rulerStopTick.style.left = `calc(${stopPct.toFixed(1)}% - 1px)`;
+      rulerStopTick.hidden = false;
+      rulerStopTick.style.left = `${stopPct.toFixed(1)}%`;
+      const q = (f) => Math.round(scaleMax * f);
+      const t25 = document.getElementById("rulerTick25");
+      const t50 = document.getElementById("rulerTick50");
+      const t75 = document.getElementById("rulerTick75");
+      if (t25) t25.textContent = `${q(0.25)}`;
+      if (t50) t50.textContent = `${q(0.5)}`;
+      if (t75) t75.textContent = `${q(0.75)}`;
       rulerScaleMax.textContent = `${scaleMax} m`;
     }
   }
@@ -1636,31 +1791,31 @@ function renderSafetyReadouts({ out, physics, hystState, activeSpeedKmh, postedL
     const L = out.oncomingLooming;
     if (!L || physics.riskLevel === "UNASSESSABLE" || L.status === "UNASSESSABLE") {
       kpiLoom.textContent = "UNASSESSABLE";
-      kpiLoom.style.color = "#E05246";
+      kpiLoom.style.color = "var(--danger-text)";
       kpiLoomSub.textContent = "Experimental · Fail-safe active";
     } else if (L.status === "TRACKING_EXPERIMENTAL" && Number.isFinite(L.tauS)) {
       kpiLoom.textContent = `tau ${L.tauS.toFixed(1)}s (Paired)`;
-      kpiLoom.style.color = "#D2C77A";
+      kpiLoom.style.color = "var(--warn-text)";
       kpiLoomSub.textContent = `Sep ${L.separationPx}px · Future Scope (30 FPS cal.)`;
     } else if (L.status === "SINGLE_LAMP_AMBIGUOUS") {
       kpiLoom.textContent = "SINGLE-LAMP AMBIGUOUS";
-      kpiLoom.style.color = "#D2C77A";
+      kpiLoom.style.color = "var(--warn-text)";
       kpiLoomSub.textContent = "2-wheeler vs 1-eyed truck · Future Scope";
     } else if (L.status === "UNRELIABLE_BLOOM") {
       kpiLoom.textContent = "BLOOM MERGED";
-      kpiLoom.style.color = "#B5B3A6";
+      kpiLoom.style.color = "var(--ink-muted)";
       kpiLoomSub.textContent = "Glare fused cores · Future Scope";
     } else if (L.status === "UNRELIABLE_SHAKE") {
       kpiLoom.textContent = "SHAKE SUPPRESSED";
-      kpiLoom.style.color = "#B5B3A6";
+      kpiLoom.style.color = "var(--ink-muted)";
       kpiLoomSub.textContent = "Sep jump filtered · Future Scope";
     } else if (L.lampTopology === "PAIRED_ONCOMING") {
       kpiLoom.textContent = `PAIRED (${L.separationPx}px)`;
-      kpiLoom.style.color = "#84B89B";
+      kpiLoom.style.color = "var(--safe-text)";
       kpiLoomSub.textContent = "Steady / acquiring · Future Scope";
     } else {
       kpiLoom.textContent = "Clear";
-      kpiLoom.style.color = "#84B89B";
+      kpiLoom.style.color = "var(--safe-text)";
       kpiLoomSub.textContent = "Experimental · Does not alter V_adv";
     }
   }
@@ -1816,7 +1971,7 @@ function tick() {
         document.getElementById("baseStatus").textContent = "UNASSESSABLE";
         document.getElementById("baseStatus").className = "pill danger";
       } else if (out.baseline.detected) {
-        drawBox(baseCtx, out.baseline.bbox, "#f59e0b", `RAW ~${out.baseline.distanceM}m`);
+        drawBox(baseCtx, out.baseline.bbox, "#D2C77A", `RAW ~${out.baseline.distanceM}m`);
         document.getElementById("baseStatus").textContent = `Detected ~${out.baseline.distanceM}m`;
         document.getElementById("baseStatus").className = "pill warn";
       } else {
@@ -1824,11 +1979,11 @@ function tick() {
         document.getElementById("baseStatus").className = "pill danger";
       }
 
-      // Render Right (NIVIS enhanced + configurable horizon ego-lane trapezoid)
+      // Render Right (NIVIS enhanced + subtle ego-lane trapezoid & horizon reticle)
       drawEnhancedToCanvas(nivisCtx, out.enhancedLuma, tier === "tier2_nir_850nm");
       const hyPx = Math.round(H * horizonFrac);
-      nivisCtx.strokeStyle = "rgba(56,189,248,0.55)";
-      nivisCtx.lineWidth = 1.5;
+      nivisCtx.strokeStyle = "rgba(132,184,155,0.52)";
+      nivisCtx.lineWidth = 1.25;
       nivisCtx.beginPath();
       nivisCtx.moveTo(W * 0.46, hyPx);
       nivisCtx.lineTo(W * 0.59, hyPx);
@@ -1837,8 +1992,8 @@ function tick() {
       nivisCtx.closePath();
       nivisCtx.stroke();
 
-      // Horizontal horizon alignment line
-      nivisCtx.strokeStyle = "rgba(245,158,11,0.35)";
+      // Horizontal horizon alignment line (subtle copper hairline)
+      nivisCtx.strokeStyle = "rgba(193,123,85,0.4)";
       nivisCtx.setLineDash([5, 5]);
       nivisCtx.beginPath();
       nivisCtx.moveTo(0, hyPx);
@@ -1846,26 +2001,41 @@ function tick() {
       nivisCtx.stroke();
       nivisCtx.setLineDash([]);
 
+      // Subtle corner-bracket reticle at vanishing point (matches Figma reference)
+      const rx0 = W * 0.5 - 24;
+      const rx1 = W * 0.5 + 24;
+      const ry0 = hyPx - 18;
+      const ry1 = hyPx + 18;
+      const br = 8;
+      nivisCtx.strokeStyle = "rgba(231,227,215,0.55)";
+      nivisCtx.lineWidth = 1.25;
+      nivisCtx.beginPath();
+      nivisCtx.moveTo(rx0, ry0 + br); nivisCtx.lineTo(rx0, ry0); nivisCtx.lineTo(rx0 + br, ry0);
+      nivisCtx.moveTo(rx1 - br, ry0); nivisCtx.lineTo(rx1, ry0); nivisCtx.lineTo(rx1, ry0 + br);
+      nivisCtx.moveTo(rx0, ry1 - br); nivisCtx.lineTo(rx0, ry1); nivisCtx.lineTo(rx0 + br, ry1);
+      nivisCtx.moveTo(rx1 - br, ry1); nivisCtx.lineTo(rx1, ry1); nivisCtx.lineTo(rx1, ry1 - br);
+      nivisCtx.stroke();
+
       if (out.wiperRejected) {
-        nivisCtx.fillStyle = "rgba(245,158,11,0.9)";
-        nivisCtx.font = "bold 13px monospace";
-        nivisCtx.fillText("WIPER SWEEP MASKED", 145, 26);
+        nivisCtx.fillStyle = "rgba(210,199,122,0.92)";
+        nivisCtx.font = "bold 12px monospace";
+        nivisCtx.fillText("WIPER SWEEP MASKED", 150, 26);
       }
       if (out.unassessable) {
-        nivisCtx.fillStyle = "rgba(239,68,68,0.92)";
-        nivisCtx.font = "bold 14px monospace";
-        nivisCtx.fillText("FAIL-SAFE: UNASSESSABLE", 130, H / 2);
+        nivisCtx.fillStyle = "rgba(224,82,70,0.92)";
+        nivisCtx.font = "bold 13px monospace";
+        nivisCtx.fillText("FAIL-SAFE: UNASSESSABLE", 132, H / 2);
       }
       if (inputMode === "sim" && !simulateOccluded) {
-        nivisCtx.fillStyle = "rgba(15,23,42,0.78)";
-        nivisCtx.fillRect(8, 8, 138, 20);
-        nivisCtx.fillStyle = "#e2e8f0";
-        nivisCtx.font = "bold 11px monospace";
-        nivisCtx.fillText(`TRUE DIST: ${simDistanceM.toFixed(0)} m`, 14, 22);
+        nivisCtx.fillStyle = "rgba(10,17,17,0.82)";
+        nivisCtx.fillRect(10, H - 28, 128, 18);
+        nivisCtx.fillStyle = "#E7E3D7";
+        nivisCtx.font = "bold 10px monospace";
+        nivisCtx.fillText(`TRUE DIST: ${simDistanceM.toFixed(0)} m`, 16, H - 15);
       }
       if (out.nivis.detected) {
         const ttcTxt = out.nivis.ttcSec ? ` TTC ${out.nivis.ttcSec}s` : "";
-        drawBox(nivisCtx, out.nivis.bbox, "#84B89B", `HAZARD ~${out.nivis.distanceM}m${ttcTxt}`);
+        drawBox(nivisCtx, out.nivis.bbox, "#E05246", `HAZARD ~${out.nivis.distanceM}m${ttcTxt}`);
       }
     } else {
       out = lastVisionOut || {
@@ -1945,10 +2115,10 @@ function tick() {
       kpiPav.textContent = `mu ${physics.effectiveMu.toFixed(2)} | ${physics.pavementCondition}`;
       kpiPav.style.color =
         physics.pavementCondition === "SEVERE_ROUGH"
-          ? "#E05246"
+          ? "var(--danger-text)"
           : physics.pavementCondition === "PATCHED_RURAL"
-            ? "#D2C77A"
-            : "#84B89B";
+            ? "var(--warn-text)"
+            : "var(--safe-text)";
     }
     if (kpiBrake) {
       kpiBrake.textContent = `IRI ~${physics.iriProxyMPerKm} · ${imuEnabled ? "IMU Live" : "Manual"} · Brake ${imuSnap.harshBrakeG.toFixed(2)}g`;
@@ -2000,7 +2170,7 @@ function tick() {
       document.getElementById("nivisStatus").textContent = `LOCKED ~${out.nivis.distanceM}m`;
       document.getElementById("nivisStatus").className = "pill safe";
       document.getElementById("kpiObs").textContent = `HAZARD ~${out.nivis.distanceM}m`;
-      document.getElementById("kpiObs").style.color = "#E05246";
+      document.getElementById("kpiObs").style.color = "var(--danger-text)";
       document.getElementById("kpiTtc").textContent = out.nivis.ttcSec ? `Looming TTC: ${out.nivis.ttcSec}s` : `Mode: ${out.nivis.modeUsed}`;
     } else {
       const isUnass = physics.riskLevel === "UNASSESSABLE" || out.unassessable;
@@ -2014,7 +2184,7 @@ function tick() {
       document.getElementById("nivisStatus").className =
         isUnass || physics.visionStatus === "DEGRADED_BLACKOUT" ? "pill danger" : "pill safe";
       document.getElementById("kpiObs").textContent = isUnass ? "UNASSESSABLE" : (physics.visionStatus === "DEGRADED_BLACKOUT" ? "DEGRADED" : "Clear");
-      document.getElementById("kpiObs").style.color = isUnass ? "#E05246" : (physics.visionStatus === "DEGRADED_BLACKOUT" ? "#D2C77A" : "#84B89B");
+      document.getElementById("kpiObs").style.color = isUnass ? "var(--danger-text)" : (physics.visionStatus === "DEGRADED_BLACKOUT" ? "var(--warn-text)" : "var(--safe-text)");
       document.getElementById("kpiTtc").textContent = `Mode: ${out.nivis.modeUsed}`;
     }
 
@@ -2130,9 +2300,35 @@ function buildPopupNode(c) {
   return box;
 }
 
+function syncOfflineMapUi({ useOffline, tileFailed = false, apiError = false } = {}) {
+  const toggleBtn = document.getElementById("btnToggleOfflineMap");
+  if (toggleBtn) {
+    toggleBtn.classList.toggle("is-on", Boolean(useOffline));
+    toggleBtn.setAttribute("aria-checked", useOffline ? "true" : "false");
+  }
+  const statusEl = document.getElementById("mapStatusIndicator");
+  const statusText = document.getElementById("mapStatusText");
+  if (statusEl) {
+    statusEl.classList.toggle("is-online", !useOffline && !tileFailed && !apiError);
+    statusEl.classList.toggle("is-error", Boolean(apiError));
+  }
+  if (statusText) {
+    if (apiError) {
+      statusText.textContent = "Offline · Corridor API unreachable";
+    } else if (tileFailed) {
+      statusText.textContent = "Offline · Tiles unavailable (SVG fallback)";
+    } else if (useOffline) {
+      statusText.textContent = "Offline · SVG fallback";
+    } else {
+      statusText.textContent = "Online · Leaflet map";
+    }
+  }
+}
+
 function renderOfflineCorridorSvg(corridors) {
   const svg = document.getElementById("offlineCorridorSvg");
   const infoEl = document.getElementById("offlineSelectedInfo");
+  if (!svg) return;
   // Map real Odisha lat/lon bounding box (lat 19.35..20.75, lon 84.95..86.15) into 820x340 SVG
   const minLat = 19.35, maxLat = 20.75, minLon = 84.95, maxLon = 86.15;
   const proj = (lat, lon) => ({
@@ -2142,13 +2338,39 @@ function renderOfflineCorridorSvg(corridors) {
 
   const nodes = [];
   const defs = makeSvgEl("defs");
-  const pattern = makeSvgEl("pattern", { id: "grid", width: 40, height: 40, patternUnits: "userSpaceOnUse" });
-  pattern.appendChild(makeSvgEl("path", { d: "M 40 0 L 0 0 0 40", fill: "none", stroke: "#1E2E2B", "stroke-width": 1 }));
+  const pattern = makeSvgEl("pattern", { id: "grid", width: 41, height: 40, patternUnits: "userSpaceOnUse" });
+  pattern.appendChild(makeSvgEl("path", { d: "M 41 0 L 0 0 0 40", fill: "none", class: "svg-grid-line" }));
   defs.appendChild(pattern);
   nodes.push(defs);
 
   nodes.push(makeSvgEl("rect", { width: 820, height: 340, fill: "url(#grid)" }));
-  const headerText = makeSvgEl("text", { x: 16, y: 22, fill: "#85928C", "font-size": 11, "font-family": "monospace" });
+
+  // Subtle illustrative contour curves (background texture only, not geographic topography)
+  for (let i = 0; i < 8; i++) {
+    const startY = 340 - i * 16;
+    const ctrlX = 165 + i * 20;
+    const flatY = 128 - i * 6;
+    const endX = 635 + i * 20;
+    nodes.push(
+      makeSvgEl("path", {
+        d: `M 0 ${startY} C ${ctrlX} ${startY - 40}, 150 ${flatY}, 420 ${flatY} S ${endX} ${flatY}, 820 ${Math.max(0, flatY - 120)}`,
+        class: "svg-contour",
+      })
+    );
+  }
+
+  if (!Array.isArray(corridors) || corridors.length === 0) {
+    nodes.push(
+      makeSvgEl("polyline", {
+        points: "0,268 140,238 245,256 385,182 465,198 615,108 705,126 820,58",
+        class: "svg-empty-route",
+      })
+    );
+    svg.replaceChildren(...nodes);
+    return;
+  }
+
+  const headerText = makeSvgEl("text", { x: 16, y: 22, class: "svg-meta" });
   headerText.textContent = "ODISHA CORRIDOR PROJECTION (19.35N-20.75N, 84.95E-86.15E) | OFFLINE VECTOR LAYER";
   nodes.push(headerText);
 
@@ -2335,10 +2557,9 @@ function renderOfflineCorridorSvg(corridors) {
         y: pos.rect.y0 - 1,
         width: item.labelW + 4,
         height: labelH + 2,
-        rx: 1,
-        fill: "#0B1313",
-        "fill-opacity": 0.9,
-        stroke: displaced ? "#465B57" : "none",
+        rx: 2,
+        class: "svg-label-bg",
+        stroke: displaced ? "var(--border-strong)" : "none",
         "stroke-width": displaced ? 0.75 : 0,
       })
     );
@@ -2346,10 +2567,7 @@ function renderOfflineCorridorSvg(corridors) {
       x: pos.textX,
       y: pos.textY,
       "text-anchor": pos.anchor,
-      fill: "#E7E3D7",
-      "font-size": 11,
-      "font-family": "monospace",
-      "font-weight": 700,
+      class: "svg-label-text",
     });
     label.textContent = text;
     lg.appendChild(label);
@@ -2448,36 +2666,97 @@ if (corridorSearchInput) {
 async function initOrRefreshMap() {
   const reqId = ++mapRefreshSeq;
   const tbody = document.querySelector("#corridorTable tbody");
+  const provPill = document.getElementById("mapProvenancePill");
+  const emptyOverlay = document.getElementById("mapEmptyOverlay");
+  const emptyTitle = document.getElementById("mapEmptyTitle");
+  const emptyDesc = document.getElementById("mapEmptyDesc");
+  const infoEl = document.getElementById("offlineSelectedInfo");
+  const provNote = document.getElementById("mapProvenanceNote");
+  const prioSub = document.getElementById("corridorPrioritySubtitle");
+
   if (cachedCorridors.length === 0) {
     renderTableSkeleton(tbody, 6, 4);
   }
   const result = await dedupedGetJson("/api/corridors", { timeoutMs: 8000, maxRetries: 2 });
   if (reqId !== mapRefreshSeq) return;
   if (!result.ok) {
+    syncOfflineMapUi({ useOffline: true, apiError: true });
+    if (provPill) {
+      provPill.textContent = "API UNAVAILABLE";
+      provPill.className = "pill danger";
+    }
     if (cachedCorridors.length === 0) {
       const msg = result.status
         ? `Corridor data unavailable (HTTP ${result.status}).`
         : "Offline: corridor audit API unreachable.";
       renderTableEmptyState(tbody, 6, msg, "Retry", () => initOrRefreshMap());
+      renderOfflineCorridorSvg([]);
+      if (emptyTitle) emptyTitle.textContent = "Corridor audit API unavailable";
+      if (emptyDesc) emptyDesc.textContent = msg;
+      if (emptyOverlay) emptyOverlay.hidden = false;
+      if (infoEl) infoEl.textContent = `${msg} Cached offline records unavailable.`;
+      if (prioSub) prioSub.textContent = "Could not load corridor evidence from the local API.";
     }
     return;
   }
+
   const corridors = Array.isArray(result.data?.corridors) ? result.data.corridors : [];
   cachedCorridors = corridors;
   saveOfflineGeofenceCorridors(corridors);
+
+  const seededCount = corridors.filter((c) => c.record_type === "seeded_illustrative" || c.is_seeded).length;
+  const sessionCount = Math.max(0, corridors.length - seededCount);
+
+  if (provPill) {
+    if (corridors.length === 0) {
+      provPill.textContent = "0 CORRIDORS";
+      provPill.className = "pill muted";
+    } else if (seededCount > 0) {
+      provPill.textContent = sessionCount > 0
+        ? `SEEDED DEMO (${seededCount}) + ${sessionCount} LOG(S)`
+        : `SEEDED DEMO · ${seededCount} CORRIDORS`;
+      provPill.className = "pill warn";
+    } else {
+      provPill.textContent = `${sessionCount} UNVERIFIED LOG(S)`;
+      provPill.className = "pill warn";
+    }
+  }
+
+  if (corridors.length === 0) {
+    if (emptyTitle) emptyTitle.textContent = "No mapped corridor observations";
+    if (emptyDesc) emptyDesc.textContent = "India · rural roads and highways. The background is illustrative, not a geographic basemap.";
+    if (emptyOverlay) emptyOverlay.hidden = false;
+    if (infoEl) infoEl.textContent = "0 session notes · No verified coordinates · Export includes unlocated notes only";
+    if (provNote) provNote.textContent = "No corridor records loaded";
+    if (prioSub) prioSub.textContent = "Priorities require verified corridor evidence; no locations have been ranked.";
+  } else {
+    if (emptyOverlay) emptyOverlay.hidden = true;
+    if (infoEl) {
+      infoEl.textContent = `${seededCount} seeded illustrative · ${sessionCount} session log(s) · Click a marker to inspect details`;
+    }
+    if (provNote) {
+      provNote.textContent = seededCount > 0
+        ? "Seeded illustrative data · Not field-measured"
+        : "Unverified session logs · Not field-measured";
+    }
+    if (prioSub) {
+      prioSub.textContent = "Seeded illustrative corridors demonstrate CoERS Sanjaya GeoJSON aggregation. Live session logs are tagged separately as unverified.";
+    }
+  }
 
   const mapDiv = document.getElementById("sanjayaMap");
   const offWrap = document.getElementById("offlineMapWrap");
   const useOffline = forceOfflineMap || !navigator.onLine || !window.L;
 
   renderOfflineCorridorSvg(corridors);
+  syncOfflineMapUi({ useOffline });
 
   if (useOffline) {
-    mapDiv.style.display = "none";
-    offWrap.style.display = "block";
+    if (mapDiv) mapDiv.style.display = "none";
+    if (offWrap) offWrap.style.display = "block";
   } else {
-    offWrap.style.display = "none";
-    mapDiv.style.display = "block";
+    if (offWrap) offWrap.style.display = "none";
+    if (mapDiv) mapDiv.style.display = "block";
     if (!sanjayaMap && window.L) {
       sanjayaMap = L.map("sanjayaMap").setView([20.08, 85.55], 8);
       const tiles = L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png", {
@@ -2491,10 +2770,14 @@ async function initOrRefreshMap() {
       tiles.on("tileerror", () => {
         tileErrs++;
         if (tileErrs >= 3) {
-          mapDiv.style.display = "none";
-          offWrap.style.display = "block";
+          if (mapDiv) mapDiv.style.display = "none";
+          if (offWrap) offWrap.style.display = "block";
+          syncOfflineMapUi({ useOffline: true, tileFailed: true });
         }
       });
+    }
+    if (provNote) {
+      provNote.textContent = "External basemap tiles may require a CARTO API key · SVG fallback available";
     }
     if (sanjayaMap) {
       setTimeout(() => sanjayaMap.invalidateSize(), 150);
@@ -2657,6 +2940,31 @@ async function loadBenchmarks() {
     }
     document.getElementById("benchCpuPill").textContent =
       `Python CPU: median ${data.summary.median_cpu_ms_per_frame} ms (p95 ${data.summary.p95_cpu_ms_per_frame} ms)`;
+    document.getElementById("benchCpuPill").className = "pill muted";
+
+    const medianOf = (arr) => {
+      const nums = arr.filter((v) => Number.isFinite(v)).sort((a, b) => a - b);
+      if (nums.length === 0) return null;
+      const mid = Math.floor(nums.length / 2);
+      return nums.length % 2 ? nums[mid] : (nums[mid - 1] + nums[mid]) / 2;
+    };
+    const t1VisMed = medianOf(data.scenarios.map((r) => r.tier1_first_detect_m));
+    const t2VisMed = medianOf(data.scenarios.map((r) => r.tier2_nir_first_detect_m));
+    const t1RecMed = medianOf(data.scenarios.map((r) => r.tier1_recall_pct));
+    const t2RecMed = medianOf(data.scenarios.map((r) => r.tier2_recall_pct));
+    const setElText = (id, txt) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = txt;
+    };
+    setElText("sumT1Vis", t1VisMed !== null ? `${t1VisMed.toFixed(1)} m median` : "No data");
+    setElText("sumT2Vis", t2VisMed !== null ? `${t2VisMed.toFixed(1)} m est.` : "No data");
+    setElText("sumT1Rec", t1RecMed !== null ? `${t1RecMed.toFixed(1)}%` : "No data");
+    setElText("sumT2Rec", t2RecMed !== null ? `${t2RecMed.toFixed(1)}%` : "No data");
+    setElText("sumT1Cpu", `${data.summary.median_cpu_ms_per_frame} / ${data.summary.p95_cpu_ms_per_frame} ms`);
+    const cmpSub = document.getElementById("benchComparisonSub");
+    if (cmpSub) {
+      cmpSub.textContent = `Synthetic Python medians across ${data.scenarios.length} scenarios. Tier-2 is unvalidated roadmap.`;
+    }
 
     const rows = data.scenarios.map((r) => {
       const tr = makeEl("tr");
@@ -2670,16 +2978,16 @@ async function loadBenchmarks() {
       tdT1.appendChild(makeEl("strong", `${r.tier1_first_detect_m} m`));
       tdT1.appendChild(document.createTextNode(" "));
       const t1Gain = makeEl("span", `(${r.tier1_gain_m >= 0 ? "+" : ""}${r.tier1_gain_m}m)`);
-      t1Gain.style.cssText = "color:#fbbf24;font-size:11px;";
+      t1Gain.style.cssText = "color:var(--warn-text);font-size:11px;";
       tdT1.appendChild(t1Gain);
 
       const tdT2 = makeEl("td");
       const t2Val = makeEl("strong", `${r.tier2_nir_first_detect_m} m`);
-      t2Val.style.color = "#34d399";
+      t2Val.style.color = "var(--safe-text)";
       tdT2.appendChild(t2Val);
       tdT2.appendChild(document.createTextNode(" "));
       const t2Gain = makeEl("span", `(${r.tier2_gain_m >= 0 ? "+" : ""}${r.tier2_gain_m}m)`);
-      t2Gain.style.cssText = "color:#34d399;font-size:11px;";
+      t2Gain.style.cssText = "color:var(--safe-text);font-size:11px;";
       tdT2.appendChild(t2Gain);
 
       const tdRecall = makeEl("td", `${r.baseline_recall_pct}% / ${r.tier1_recall_pct}% / ${r.tier2_recall_pct}%`);
@@ -2699,6 +3007,18 @@ async function loadBenchmarks() {
 
     if (data.failsafe_checks) {
       const fc = data.failsafe_checks;
+      const checks = [
+        fc.occluded_lens_unassessable,
+        fc.severe_blur_unassessable,
+        fc.stale_gps_unassessable,
+        fc.poor_gps_accuracy_unassessable,
+        fc.hysteresis_pass,
+      ];
+      const passedCount = checks.filter(Boolean).length;
+      const summaryEl = document.getElementById("failsafeSummaryText");
+      if (summaryEl) {
+        summaryEl.textContent = `${passedCount}/${checks.length} fixture checks passed · glare decay ${fc.glare_fast_attack_val} -> ${fc.glare_slow_decay_after_1s}`;
+      }
       document.getElementById("failsafeDetails").textContent =
         `Occluded Lens -> UNASSESSABLE: ${fc.occluded_lens_unassessable} | ` +
         `Severe Blur -> UNASSESSABLE: ${fc.severe_blur_unassessable} | ` +
@@ -2709,7 +3029,45 @@ async function loadBenchmarks() {
     }
 
     const limitsList = document.getElementById("honestLimitsList");
-    limitsList.replaceChildren(...data.summary.honest_limitations.map((x) => makeEl("li", x)));
+    if (limitsList) {
+      const inferLimitTitle = (text, idx) => {
+        const t = String(text);
+        const colon = t.split(":")[0].trim();
+        if (colon.length > 0 && colon.length <= 58) return colon;
+        const lower = t.toLowerCase();
+        if (lower.includes("dashcam") || lower.includes("real highway")) return "Real highway & dashcam challenges";
+        if (lower.includes("matte-black") || lower.includes("photon wall")) return "Tier-1 matte-black photon wall";
+        if (lower.includes("850 nm") || lower.includes("tier-2")) return "Tier-2 850 nm NIR scope & limits";
+        if (lower.includes("unassessable")) return "UNASSESSABLE fail-safe suppression";
+        return `Limitation ${idx + 1}`;
+      };
+      limitsList.replaceChildren(
+        ...data.summary.honest_limitations.map((x, idx) => {
+          const d = makeEl("details", null, "disclosure-item");
+          const sum = makeEl("summary", null, "disclosure-summary");
+          sum.appendChild(makeEl("span", inferLimitTitle(x, idx)));
+          const chev = makeSvgEl("svg", {
+            class: "disclosure-chevron",
+            width: 15,
+            height: 15,
+            viewBox: "0 0 24 24",
+            fill: "none",
+            stroke: "currentColor",
+            "stroke-width": 1.8,
+            "stroke-linecap": "round",
+            "stroke-linejoin": "round",
+            "aria-hidden": "true",
+          });
+          chev.appendChild(makeSvgEl("path", { d: "M6 9l6 6 6-6" }));
+          sum.appendChild(chev);
+          const body = makeEl("div", null, "disclosure-body");
+          body.appendChild(makeEl("p", String(x)));
+          d.appendChild(sum);
+          d.appendChild(body);
+          return d;
+        })
+      );
+    }
   });
 
   const realTask = (realPill && realTbody)
@@ -2731,7 +3089,9 @@ async function loadBenchmarks() {
           const ov = rData && rData.overall_summary;
           const byCond = rData && rData.by_condition;
           if (ov && byCond && typeof byCond === "object") {
-            realPill.textContent = `${ov.total_frames_evaluated} frames | median ${ov.latency_median_ms} ms (p95 ${ov.latency_p95_ms} ms)`;
+            realPill.textContent = `${ov.total_frames_evaluated} frames | median ${ov.latency_median_ms} ms`;
+            const rf = document.getElementById("sumRealFrames");
+            if (rf) rf.textContent = `${ov.total_frames_evaluated} frames · ${ov.latency_median_ms} ms`;
             const order = ["night", "dusk", "rain", "daytime"];
             const rRows = order.filter((k) => byCond[k]).map((k) => {
               const c = byCond[k];
@@ -2755,4 +3115,30 @@ async function loadBenchmarks() {
     : Promise.resolve();
 
   await Promise.all([synthTask, realTask]);
+}
+
+// Phase 3B: Scenario quick-launch rows + Refresh benchmark checks button
+document.querySelectorAll(".scenario-row[data-scenario]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const val = btn.dataset.scenario;
+    const sel = document.getElementById("scenarioSelect");
+    if (sel && val) {
+      sel.value = val;
+      sel.dispatchEvent(new Event("change"));
+    }
+    const simBtn = document.getElementById("btnSim");
+    if (simBtn && inputMode !== "sim") simBtn.click();
+    document.querySelectorAll(".scenario-row").forEach((b) => b.classList.toggle("is-active", b === btn));
+    const liveTabBtn = document.getElementById("tabBtnLive");
+    if (liveTabBtn && typeof activateTab === "function") activateTab(liveTabBtn);
+  });
+});
+
+const btnRunChecks = document.getElementById("btnRunChecks");
+if (btnRunChecks) {
+  btnRunChecks.addEventListener("click", () => {
+    const fsStatus = document.getElementById("failsafeSummaryText");
+    if (fsStatus) fsStatus.textContent = "Refreshing benchmark checks...";
+    loadBenchmarks();
+  });
 }

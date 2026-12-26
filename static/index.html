@@ -11,251 +11,407 @@
   <link rel="stylesheet" href="/css/styles.css" />
 </head>
 <body>
-  <header class="app-header">
-    <div class="brand">
-      <div class="brand-row">
-        <h1>NIVIS</h1>
-        <span id="sourceModePill" class="pill prov-demo">SIMULATED DEMO</span>
-        <span id="assessPill" class="pill safe">ASSESSABLE</span>
+  <div class="app-shell">
+    <aside class="app-sidebar" aria-label="Primary navigation">
+      <div class="sidebar-brand">
+        <div class="brand-lockup">
+          <h1>NIVIS</h1>
+          <span class="brand-kicker">FIELD INSTRUMENT</span>
+        </div>
+      </div>
+
+      <div class="sidebar-nav-wrap">
+        <div class="sidebar-section-label">INSTRUMENT</div>
+        <nav class="tabs" role="tablist" aria-label="Primary sections">
+          <button id="tabBtnLive" class="active" role="tab" aria-selected="true" aria-controls="tab-live" tabindex="0" data-tab="tab-live">
+            <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 14l4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></svg>
+            <span>Live</span>
+          </button>
+          <button id="tabBtnMap" role="tab" aria-selected="false" aria-controls="tab-map" tabindex="-1" data-tab="tab-map">
+            <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/><line x1="9" y1="3" x2="9" y2="18"/><line x1="15" y1="6" x2="15" y2="21"/></svg>
+            <span>Map</span>
+          </button>
+          <button id="tabBtnBench" role="tab" aria-selected="false" aria-controls="tab-bench" tabindex="-1" data-tab="tab-bench">
+            <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6"/><path d="M10 3v6.5L4.8 18.2A2 2 0 0 0 6.5 21h11a2 2 0 0 0 1.7-2.8L14 9.5V3"/><line x1="7.5" y1="15" x2="16.5" y2="15"/></svg>
+            <span>Tests</span>
+          </button>
+          <button id="tabBtnHw" role="tab" aria-selected="false" aria-controls="tab-hw" tabindex="-1" data-tab="tab-hw">
+            <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="7" width="10" height="10" rx="1"/><path d="M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3"/></svg>
+            <span>Spec</span>
+          </button>
+        </nav>
+      </div>
+
+      <div class="sidebar-footer">
+        <span class="sidebar-tier">TIER 1 PROTOTYPE</span>
         <button id="btnThemeToggle" type="button" class="theme-btn" aria-label="Toggle Daylight or Dark theme">Daylight</button>
       </div>
-      <p class="brand-sub">Night Visibility &amp; IRC Stopping-Distance Instrument</p>
-    </div>
-    <nav class="tabs" role="tablist" aria-label="Primary sections">
-      <button id="tabBtnLive" class="active" role="tab" aria-selected="true" aria-controls="tab-live" tabindex="0" data-tab="tab-live">Live</button>
-      <button id="tabBtnMap" role="tab" aria-selected="false" aria-controls="tab-map" tabindex="-1" data-tab="tab-map">Map</button>
-      <button id="tabBtnBench" role="tab" aria-selected="false" aria-controls="tab-bench" tabindex="-1" data-tab="tab-bench">Tests</button>
-      <button id="tabBtnHw" role="tab" aria-selected="false" aria-controls="tab-hw" tabindex="-1" data-tab="tab-hw">Spec</button>
-    </nav>
-  </header>
+    </aside>
 
-  <div id="uiErrorBoundary" class="error-boundary" role="alert" aria-live="assertive" hidden>
-    <span id="uiErrorBoundaryText">An unexpected display error occurred. Core telemetry paused safely.</span>
-    <button id="btnReloadInstrument" type="button" class="btn">Reload Instrument</button>
-  </div>
+    <div class="app-main-col">
+      <header class="app-topbar">
+        <div class="topbar-breadcrumb" aria-label="Breadcrumb">
+          <span class="crumb-root">Field instrument</span>
+          <span class="crumb-sep" aria-hidden="true">/</span>
+          <strong id="topbarSection" class="crumb-current">Live</strong>
+        </div>
+        <div class="topbar-actions">
+          <span class="offline-status"><span class="offline-dot" aria-hidden="true"></span><span>OFFLINE-READY</span></span>
+          <button id="btnCockpit" type="button" class="btn topbar-hud-btn">
+            <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+            <span>Night HUD</span>
+          </button>
+        </div>
+      </header>
 
-  <main>
-    <!-- TAB 1: PRIMARY FIELD INSTRUMENT -->
+      <div id="uiErrorBoundary" class="error-boundary" role="alert" aria-live="assertive" hidden>
+        <span id="uiErrorBoundaryText">An unexpected display error occurred. Core telemetry paused safely.</span>
+        <button id="btnReloadInstrument" type="button" class="btn">Reload Instrument</button>
+      </div>
+
+      <main>
+    <!-- TAB 1: PRIMARY FIELD INSTRUMENT (FIGMA LIVE REFERENCE) -->
     <section id="tab-live" class="tab-panel active" role="tabpanel" aria-labelledby="tabBtnLive">
-      <!-- BAND 1: PRIMARY DECISION READOUT (Q1, Q2, Q3) -->
-      <div class="instrument-band">
-        <div class="primary-readout">
-          <div class="readout-cell">
-            <div class="r-label">Advisory Speed (HUD)</div>
-            <div id="kpiVsafe" class="r-val">-- km/h</div>
-            <div id="kpiClampSub" class="r-sub">min(V_vis, V_curve, V_posted)</div>
+      <div class="page-head">
+        <div class="page-head-text">
+          <div class="page-kicker"><span class="kicker-dash" aria-hidden="true"></span><span>01 / LIVE OPERATION</span></div>
+          <h2 class="page-title">Live assessment</h2>
+          <p class="page-subtitle">Night visibility and stopping-distance advisory.</p>
+        </div>
+        <div class="page-head-pills">
+          <span id="sourceModePill" class="pill prov-demo">SIMULATED DEMO</span>
+          <span id="assessPill" class="pill safe">ASSESSABLE</span>
+        </div>
+      </div>
+
+      <div class="live-grid">
+        <!-- LEFT CARD: RECOMMENDED SPEED GAUGE + VERDICT + 3-COL KPIs + RULER -->
+        <div class="live-card speed-card">
+          <div class="live-card-head">
+            <span class="live-card-label">RECOMMENDED SPEED</span>
+            <span id="riskBadge" class="risk-pill SAFE">
+              <svg class="pill-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg>
+              <span id="riskBadgeText">SAFE</span>
+            </span>
           </div>
-          <div class="readout-cell">
-            <div class="r-label" title="Parametric visibility estimate from beam reach, weather attenuation, and glare index (not calibrated camera ranging)">Visibility D_vis (Modelled)</div>
-            <div id="kpiDvis" class="r-val">-- m</div>
-            <div id="kpiGlareSub" class="r-sub">Smoothed Glare: --</div>
+
+          <div class="speed-gauge-wrap">
+            <svg id="speedGaugeSvg" class="speed-gauge" viewBox="0 0 280 156" role="img" aria-label="Recommended speed gauge 0 to 100 km/h">
+              <path id="gaugeTrackArc" class="gauge-track" d="M 38 140 A 102 102 0 0 1 242 140" />
+              <g id="gaugeTicks" class="gauge-ticks" aria-hidden="true">
+                <line x1="38" y1="140" x2="50" y2="140" />
+                <line x1="43" y1="108.5" x2="50.6" y2="111" />
+                <line x1="57.5" y1="80" x2="67.2" y2="87" />
+                <line x1="80" y1="57.5" x2="84.7" y2="63.9" />
+                <line x1="108.5" y1="43" x2="112.2" y2="54.4" />
+                <line x1="140" y1="38" x2="140" y2="46" />
+                <line x1="171.5" y1="43" x2="167.8" y2="54.4" />
+                <line x1="200" y1="57.5" x2="195.3" y2="63.9" />
+                <line x1="222.5" y1="80" x2="212.8" y2="87" />
+                <line x1="237" y1="108.5" x2="229.4" y2="111" />
+                <line x1="242" y1="140" x2="230" y2="140" />
+              </g>
+              <path id="gaugeActiveArc" class="gauge-active" d="" />
+              <circle id="gaugeMarkerDot" class="gauge-dot" cx="38" cy="140" r="4.5" hidden />
+              <text x="20" y="144" class="gauge-label" text-anchor="middle">0</text>
+              <text x="38" y="72" class="gauge-label" text-anchor="middle">20</text>
+              <text x="98" y="26" class="gauge-label" text-anchor="middle">40</text>
+              <text x="182" y="26" class="gauge-label" text-anchor="middle">60</text>
+              <text x="242" y="72" class="gauge-label" text-anchor="middle">80</text>
+              <text x="260" y="144" class="gauge-label" text-anchor="middle">100</text>
+            </svg>
+            <div class="gauge-readout">
+              <div id="kpiVsafe" class="gauge-val">--</div>
+              <div class="gauge-unit">km/h</div>
+            </div>
+          </div>
+
+          <div id="advisoryBanner" class="speed-verdict SAFE" role="status" aria-live="polite">
+            <div id="advisoryHeadline" class="verdict-title">Initializing assessment</div>
+            <p id="advisoryText" class="verdict-copy">Initializing live visibility and braking physics...</p>
+            <div class="verdict-meta">
+              <span id="kpiClampSub" class="r-sub">min(V_vis, V_curve, V_posted)</span>
+              <span id="visionModePill" class="pill muted">MODE: INIT</span>
+            </div>
+          </div>
+
+          <div id="geofenceBanner" class="geofence-banner" role="status" aria-live="polite" hidden></div>
+
+          <div class="speed-kpi-section">
+            <div class="live-kpi-row">
+              <div class="live-kpi-cell">
+                <span class="lk-label" title="Parametric visibility estimate from beam reach, weather attenuation, and glare index (not calibrated camera ranging)">Visibility</span>
+                <div id="kpiDvis" class="lk-val">-- m</div>
+                <span class="lk-code">D_vis · modelled</span>
+                <span id="kpiGlareSub" class="lk-sub">Smoothed Glare: --</span>
+              </div>
+              <div class="live-kpi-cell">
+                <span class="lk-label">Stopping distance</span>
+                <div id="kpiDstop" class="lk-val">-- m</div>
+                <span class="lk-code">D_stop</span>
+              </div>
+              <div class="live-kpi-cell">
+                <span class="lk-label">Overdrive index</span>
+                <div id="kpiOhi" class="lk-val">--</div>
+                <span class="lk-code">OHI</span>
+              </div>
+            </div>
+
+            <!-- CARTOGRAPHIC D_vis VS d_stop SCALE RULER -->
+            <div id="visStopRuler" class="scale-ruler" aria-label="Visibility versus stopping distance scale">
+              <div class="ruler-track-wrap">
+                <div id="rulerStopTick" class="ruler-stop-marker" style="left:0%;" aria-hidden="true"></div>
+                <div class="ruler-track">
+                  <div id="rulerVisBar" class="ruler-bar vis" style="width:0%;"></div>
+                  <div id="rulerGapBar" class="ruler-bar gap" style="left:0%;width:0%;"></div>
+                </div>
+                <div class="ruler-ticks" aria-hidden="true">
+                  <span></span><span></span><span></span><span></span><span></span>
+                </div>
+              </div>
+              <div class="ruler-axis">
+                <span>0</span>
+                <span id="rulerTick25">25</span>
+                <span id="rulerTick50">50</span>
+                <span id="rulerTick75">75</span>
+                <span id="rulerScaleMax">100 m</span>
+              </div>
+              <div class="ruler-legend">
+                <span class="legend-item"><span class="legend-tri" aria-hidden="true"></span>Stopping point</span>
+                <span class="legend-item"><span class="legend-bar" aria-hidden="true"></span>Visibility limit</span>
+                <span id="rulerStatusText" class="ruler-meta">Calculating...</span>
+              </div>
+            </div>
           </div>
         </div>
 
-        <div id="advisoryBanner" class="advisory-banner SAFE" role="status" aria-live="polite">
-          <span id="advisoryText">Initializing live visibility and braking physics...</span>
-          <span id="visionModePill" class="pill muted">MODE: INIT</span>
-        </div>
-
-        <div id="geofenceBanner" class="geofence-banner" role="status" aria-live="polite" hidden></div>
-
-        <!-- CARTOGRAPHIC D_vis VS d_stop SCALE RULER -->
-        <div id="visStopRuler" class="scale-ruler" aria-label="Visibility versus stopping distance scale">
-          <div class="ruler-head">
-            <span class="ruler-title">Stopping vs. Visibility Scale (Modelled)</span>
-            <span id="rulerStatusText" class="ruler-meta">Calculating...</span>
+        <!-- RIGHT CARD: CAMERA PREVIEW -->
+        <div class="live-card preview-card">
+          <div class="preview-bar">
+            <span class="preview-title">
+              <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+              <span>Camera preview</span>
+            </span>
+            <div class="seg-group" role="group" aria-label="Preview view mode">
+              <button type="button" class="seg-btn active" data-view="processed">Enhanced</button>
+              <button type="button" class="seg-btn" data-view="raw">Raw</button>
+              <button type="button" class="seg-btn" data-view="split">Split</button>
+            </div>
           </div>
-          <div class="ruler-track">
-            <div id="rulerVisBar" class="ruler-bar vis" style="width:0%;"></div>
-            <div id="rulerGapBar" class="ruler-bar gap" style="left:0%;width:0%;"></div>
-            <div id="rulerStopTick" class="ruler-stop-tick" style="left:0%;"></div>
+
+          <div class="preview-stage">
+            <span id="previewFeedBadge" class="preview-float-badge left"><span class="badge-dot" aria-hidden="true"></span><span>DEMO FEED</span></span>
+            <span id="previewTierBadge" class="preview-float-badge right">TIER 1</span>
+            <div id="splitGrid" class="split-grid view-processed">
+              <div class="video-box video-box-raw">
+                <div class="video-header">
+                  <span>Raw RGB Baseline</span>
+                  <span id="baseStatus" class="pill muted">Scanning...</span>
+                </div>
+                <canvas id="canvasBaseline" width="480" height="270"></canvas>
+              </div>
+              <div class="video-box video-box-proc">
+                <div class="video-header">
+                  <span id="nivisTitle">NIVIS Tier-1 Enhanced</span>
+                  <span id="nivisStatus" class="pill safe">Active</span>
+                </div>
+                <canvas id="canvasNivis" width="480" height="270"></canvas>
+              </div>
+            </div>
           </div>
-          <div class="ruler-foot">
-            <span>0 m</span>
-            <span>D_stop: <strong id="kpiDstop">-- m</strong></span>
-            <span>OHI: <strong id="kpiOhi">--</strong></span>
-            <span id="rulerScaleMax">140 m</span>
+
+          <div class="preview-foot">
+            <span id="previewSceneCaption" class="preview-caption">Rural road · 6000K LED glare + unlit cattle</span>
+            <span id="previewInputBadge" class="preview-input-tag"><span class="badge-dot" aria-hidden="true"></span><span>SIMULATED INPUT</span></span>
           </div>
         </div>
       </div>
 
-      <!-- BAND 2: SCENE PREVIEW -->
-      <div class="preview-band">
-        <div class="preview-bar">
-          <span class="preview-label">Scene Preview (480×270 ROI)</span>
-          <div class="seg-group" role="group" aria-label="Preview view mode">
-            <button type="button" class="seg-btn" data-view="processed">Enhanced</button>
-            <button type="button" class="seg-btn" data-view="raw">Raw</button>
-            <button type="button" class="seg-btn active" data-view="split">Split</button>
-          </div>
-        </div>
-
-        <div id="splitGrid" class="split-grid view-split">
-          <div class="video-box video-box-raw">
-            <div class="video-header">
-              <span>LEFT: Standard Raw RGB Baseline</span>
-              <span id="baseStatus" class="pill muted">Scanning...</span>
-            </div>
-            <canvas id="canvasBaseline" width="480" height="270"></canvas>
-          </div>
-          <div class="video-box video-box-proc">
-            <div class="video-header">
-              <span id="nivisTitle">RIGHT: NIVIS Tier-1 (480x270 1D Parity + Veil Subtraction)</span>
-              <span id="nivisStatus" class="pill safe">Active</span>
-            </div>
-            <canvas id="canvasNivis" width="480" height="270"></canvas>
-          </div>
-        </div>
-      </div>
-
-      <!-- BAND 3: CORE SOURCE & DRIVER ACTIONS (48px min touch targets) -->
-      <div class="action-band">
-        <div class="btn-row primary-inputs">
-          <button id="btnCamera" class="btn primary">Start Camera</button>
-          <label class="btn" style="cursor:pointer;">
-            Upload MP4
-            <input id="videoUpload" type="file" accept="video/*" style="display:none;" />
+      <!-- UNIFIED BOTTOM ACTION PANEL -->
+      <div class="action-panel">
+        <div class="action-row-primary">
+          <button id="btnCamera" type="button" class="action-btn is-accent">
+            <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+            <span>Start camera</span>
+          </button>
+          <label class="action-btn upload-btn">
+            <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+            <span>Upload MP4</span>
+            <input id="videoUpload" class="sr-only" type="file" accept="video/*" />
           </label>
-          <button id="btnSim" class="btn active-toggle">Demo Scene</button>
+          <button id="btnSim" type="button" class="action-btn active-toggle">
+            <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+            <span>Demo scene</span>
+          </button>
+          <button id="btnAudio" type="button" class="action-btn">
+            <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+            <span id="btnAudioLabel">Audio cues</span>
+          </button>
         </div>
-        <div class="btn-row driver-actions">
-          <button id="btnCockpit" class="btn hud-launch">Night HUD</button>
-          <button id="btnAudio" class="btn">Audio Cues: OFF</button>
-        </div>
+
         <p id="uploadErrorMsg" class="field-error" role="alert" hidden></p>
+
+        <div class="action-row-drawers" role="group" aria-label="Secondary controls and logs">
+          <button type="button" class="drawer-trigger" data-drawer-target="controlsDrawer" aria-expanded="false" aria-controls="controlsDrawer">
+            <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
+            <span>Controls</span>
+            <svg class="chev-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+          </button>
+          <button type="button" class="drawer-trigger" data-drawer-target="calibrationDrawer" aria-expanded="false" aria-controls="calibrationDrawer">
+            <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="7"/><line x1="12" y1="2" x2="12" y2="5"/><line x1="12" y1="19" x2="12" y2="22"/><line x1="2" y1="12" x2="5" y2="12"/><line x1="19" y1="12" x2="22" y2="12"/></svg>
+            <span>Calibration</span>
+            <svg class="chev-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+          </button>
+          <button type="button" class="drawer-trigger" data-drawer-target="logSpotDrawer" aria-expanded="false" aria-controls="logSpotDrawer">
+            <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="14" y2="17"/></svg>
+            <span>Sanjaya log</span>
+            <svg class="chev-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+          </button>
+        </div>
+
+        <!-- DRAWER 1: CONTROLS -->
+        <details id="controlsDrawer" class="disclosure panel-disclosure">
+          <summary class="sr-only">Controls</summary>
+          <div class="disclosure-body">
+            <div class="controls-grid">
+              <label class="ctrl">
+                Controlled Test Condition
+                <select id="scenarioSelect">
+                  <option value="led_glare_backlit_cattle">1. NH-16 Night: 6000K White LED Glare + Unlit Cattle (80 limit)</option>
+                  <option value="pitch_black_black_clothes">2. Pitch-Black Rural SH: Matte-Black Clothes (80 limit)</option>
+                  <option value="pitch_black_parked_tractor">3. Pitch-Black Road: Stationary Unlit Tractor (80 limit)</option>
+                  <option value="heavy_rain_wipers_glare">4. Heavy Monsoon Rain + Wipers + Wet Glare (80 limit)</option>
+                  <option value="halogen_glare_bumpy_road">5. Older Halogen Truck (IR Glare) + Bumpy Shake (80 limit)</option>
+                  <option value="daytime_rural_village">6. Daytime Rural Village Entry (40 km/h Posted Limit)</option>
+                </select>
+              </label>
+
+              <label class="ctrl">
+                Sensor Tier
+                <select id="tierSelect">
+                  <option value="tier1_phone_rgb">Tier-1: INR 0 Bare Phone (Working PoC Today)</option>
+                  <option value="tier2_nir_850nm">Tier-2: +INR 1,500 850 nm NIR (Optical Roadmap)</option>
+                </select>
+              </label>
+
+              <label class="ctrl">
+                Vehicle Profile (IRC:73)
+                <select id="vehicleSelect">
+                  <option value="car">Passenger Car / Cab</option>
+                  <option value="heavy_truck_bus">Heavy Truck / Overnight Bus</option>
+                  <option value="two_wheeler">Two-Wheeler</option>
+                </select>
+              </label>
+
+              <label class="ctrl">
+                Posted Limit (V_posted)
+                <select id="postedSelect">
+                  <option value="auto">Auto by Scenario</option>
+                  <option value="40">40 km/h (Rural Village)</option>
+                  <option value="60">60 km/h (Rural State Hwy)</option>
+                  <option value="80">80 km/h (National Hwy)</option>
+                </select>
+              </label>
+            </div>
+          </div>
+        </details>
+
+        <!-- DRAWER 2: CALIBRATION & DIAGNOSTICS -->
+        <details id="calibrationDrawer" class="disclosure panel-disclosure">
+          <summary class="sr-only">Calibration</summary>
+          <div class="disclosure-body">
+            <div class="drawer-head-meta">
+              <span class="drawer-meta-title">Windshield Mount, IMU &amp; Diagnostics</span>
+              <span id="perfPill" class="pill muted">Engine: Ready</span>
+            </div>
+            <div class="controls-grid">
+              <label class="ctrl">
+                Driven Speed: <strong id="speedLabel">78 km/h</strong>
+                <input id="speedSlider" type="range" min="20" max="100" value="78" />
+              </label>
+
+              <label class="ctrl">
+                Horizon Y-Offset: <strong id="horizonLabel">43%</strong>
+                <input id="horizonSlider" type="range" min="35" max="65" value="43" />
+              </label>
+
+              <label class="ctrl">
+                Pavement Roughness (IMU Proxy): <strong id="roughnessLabel">0% (IRI ~1.5)</strong>
+                <input id="roughnessSlider" type="range" min="0" max="100" value="0" />
+              </label>
+
+              <label class="ctrl">
+                Circadian Envelope (00-05 AM)
+                <select id="circadianSelect">
+                  <option value="off">Off (Standard IRC t_r)</option>
+                  <option value="auto">Auto (Device Local Clock)</option>
+                  <option value="sim_3am">Simulate 03:00 AM Trough (+0.50s)</option>
+                </select>
+              </label>
+            </div>
+
+            <div class="drawer-tools">
+              <select id="cameraSelect" style="display:none;max-width:260px;" aria-label="Camera device"></select>
+              <button id="btnOcclude" class="btn">Test Occluded Lens</button>
+              <button id="btnImu" type="button" class="btn">IMU Sensor: OFF</button>
+              <button id="btnTestBrake" type="button" class="btn">Test Harsh Brake (0.48g)</button>
+              <button id="btnTestGeofence" type="button" class="btn">Test Geofence (320 m)</button>
+            </div>
+
+            <div class="secondary-kpi-strip">
+              <div class="sec-kpi">
+                <span class="k-label">Hazard Assist (ROI)</span>
+                <strong id="kpiObs" class="k-val">Clear</strong>
+                <span id="kpiTtc" class="k-sub">Looming TTC: --</span>
+              </div>
+              <div class="sec-kpi">
+                <span class="k-label">Blind Gap / Gate</span>
+                <strong id="kpiGapSub" class="k-val">Blind Gap: -- m</strong>
+                <span id="kpiHystSub" class="k-sub">Hysteresis: &gt;1.15x (1s) / &lt;0.95x</span>
+              </div>
+              <div class="sec-kpi">
+                <span class="k-label">Pavement / Friction</span>
+                <strong id="kpiPavement" class="k-val">mu 0.36 | SMOOTH</strong>
+                <span id="kpiBrakeSub" class="k-sub">IMU: Manual · Brake: 0.00g</span>
+              </div>
+              <div class="sec-kpi">
+                <span class="k-label">On-Device Latency</span>
+                <strong id="kpiMs" class="k-val">-- ms</strong>
+                <span class="k-sub">480×270 · 0 KB Net · Live JS Engine</span>
+              </div>
+              <div class="sec-kpi">
+                <span class="k-label">Optical Looming (Future Scope)</span>
+                <strong id="kpiLooming" class="k-val">Clear</strong>
+                <span id="kpiLoomingSub" class="k-sub">Experimental · Does not alter V_adv</span>
+              </div>
+            </div>
+          </div>
+        </details>
+
+        <!-- DRAWER 3: SANJAYA LOG & CONSENT -->
+        <details id="logSpotDrawer" class="disclosure panel-disclosure">
+          <summary class="sr-only">Sanjaya log</summary>
+          <div class="disclosure-body">
+            <div class="drawer-head-meta">
+              <span class="drawer-meta-title">Log Observation → Sanjaya</span>
+              <span class="pill prov-demo">Unverified Session Log</span>
+            </div>
+            <label class="consent-row">
+              <input id="gpsConsentCheckbox" type="checkbox" />
+              <span>Share coarsened device GPS (~110 m grid, unverified; not anonymous) when logging in camera mode. Unchecking cancels or revokes pending GPS logs.</span>
+            </label>
+            <p id="logPreviewMeta" class="log-preview-meta">Pending payload: simulated scenario using demo fallback coordinates (Khurda, Odisha).</p>
+            <p id="logErrorMsg" class="field-error" role="alert" hidden></p>
+            <div class="log-actions">
+              <button id="btnLogSanjaya" class="btn danger">Log Glare Spot → Sanjaya</button>
+            </div>
+          </div>
+        </details>
       </div>
 
-      <!-- BAND 4: PROGRESSIVE DISCLOSURE - CALIBRATION & PARAMETERS -->
-      <details id="calibrationDrawer" class="disclosure">
-        <summary class="disclosure-summary">
-          <span>Controls &amp; Calibration</span>
-          <span id="perfPill" class="pill muted">Engine: Ready</span>
-        </summary>
-        <div class="disclosure-body">
-          <div class="controls-grid">
-            <label class="ctrl">
-              Controlled Test Condition
-              <select id="scenarioSelect">
-                <option value="led_glare_backlit_cattle">1. NH-16 Night: 6000K White LED Glare + Unlit Cattle (80 limit)</option>
-                <option value="pitch_black_black_clothes">2. Pitch-Black Rural SH: Matte-Black Clothes (80 limit)</option>
-                <option value="pitch_black_parked_tractor">3. Pitch-Black Road: Stationary Unlit Tractor (80 limit)</option>
-                <option value="heavy_rain_wipers_glare">4. Heavy Monsoon Rain + Wipers + Wet Glare (80 limit)</option>
-                <option value="halogen_glare_bumpy_road">5. Older Halogen Truck (IR Glare) + Bumpy Shake (80 limit)</option>
-                <option value="daytime_rural_village">6. Daytime Rural Village Entry (40 km/h Posted Limit)</option>
-              </select>
-            </label>
-
-            <label class="ctrl">
-              Sensor Tier
-              <select id="tierSelect">
-                <option value="tier1_phone_rgb">Tier-1: INR 0 Bare Phone (Working PoC Today)</option>
-                <option value="tier2_nir_850nm">Tier-2: +INR 1,500 850 nm NIR (Optical Roadmap)</option>
-              </select>
-            </label>
-
-            <label class="ctrl">
-              Vehicle Profile (IRC:73)
-              <select id="vehicleSelect">
-                <option value="car">Passenger Car / Cab</option>
-                <option value="heavy_truck_bus">Heavy Truck / Overnight Bus</option>
-                <option value="two_wheeler">Two-Wheeler</option>
-              </select>
-            </label>
-
-            <label class="ctrl">
-              Posted Limit (V_posted)
-              <select id="postedSelect">
-                <option value="auto">Auto by Scenario</option>
-                <option value="40">40 km/h (Rural Village)</option>
-                <option value="60">60 km/h (Rural State Hwy)</option>
-                <option value="80">80 km/h (National Hwy)</option>
-              </select>
-            </label>
-
-            <label class="ctrl">
-              Driven Speed: <strong id="speedLabel">78 km/h</strong>
-              <input id="speedSlider" type="range" min="20" max="100" value="78" />
-            </label>
-
-            <label class="ctrl">
-              Horizon Y-Offset: <strong id="horizonLabel">43%</strong>
-              <input id="horizonSlider" type="range" min="35" max="65" value="43" />
-            </label>
-
-            <label class="ctrl">
-              Pavement Roughness (IMU Proxy): <strong id="roughnessLabel">0% (IRI ~1.5)</strong>
-              <input id="roughnessSlider" type="range" min="0" max="100" value="0" />
-            </label>
-
-            <label class="ctrl">
-              Circadian Envelope (00-05 AM)
-              <select id="circadianSelect">
-                <option value="off">Off (Standard IRC t_r)</option>
-                <option value="auto">Auto (Device Local Clock)</option>
-                <option value="sim_3am">Simulate 03:00 AM Trough (+0.50s)</option>
-              </select>
-            </label>
-          </div>
-
-          <div class="drawer-tools">
-            <select id="cameraSelect" style="display:none;max-width:260px;"></select>
-            <button id="btnOcclude" class="btn">Test Occluded Lens</button>
-            <button id="btnImu" type="button" class="btn">IMU Sensor: OFF</button>
-            <button id="btnTestBrake" type="button" class="btn">Test Harsh Brake (0.48g)</button>
-            <button id="btnTestGeofence" type="button" class="btn">Test Geofence (320 m)</button>
-          </div>
-
-          <div class="secondary-kpi-strip">
-            <div class="sec-kpi">
-              <span class="k-label">Hazard Assist (ROI)</span>
-              <strong id="kpiObs" class="k-val">Clear</strong>
-              <span id="kpiTtc" class="k-sub">Looming TTC: --</span>
-            </div>
-            <div class="sec-kpi">
-              <span class="k-label">Blind Gap / Gate</span>
-              <strong id="kpiGapSub" class="k-val">Blind Gap: -- m</strong>
-              <span id="kpiHystSub" class="k-sub">Hysteresis: &gt;1.15x (1s) / &lt;0.95x</span>
-            </div>
-            <div class="sec-kpi">
-              <span class="k-label">Pavement / Friction</span>
-              <strong id="kpiPavement" class="k-val">mu 0.36 | SMOOTH</strong>
-              <span id="kpiBrakeSub" class="k-sub">IMU: Manual · Brake: 0.00g</span>
-            </div>
-            <div class="sec-kpi">
-              <span class="k-label">On-Device Latency</span>
-              <strong id="kpiMs" class="k-val">-- ms</strong>
-              <span class="k-sub">480×270 · 0 KB Net · Live JS Engine</span>
-            </div>
-            <div class="sec-kpi">
-              <span class="k-label">Optical Looming (Future Scope)</span>
-              <strong id="kpiLooming" class="k-val">Clear</strong>
-              <span id="kpiLoomingSub" class="k-sub">Experimental · Does not alter V_adv</span>
-            </div>
-          </div>
-        </div>
-      </details>
-
-      <!-- BAND 5: PROGRESSIVE DISCLOSURE - EXPLICIT CONSENT & LOG SPOT -->
-      <details id="logSpotDrawer" class="disclosure">
-        <summary class="disclosure-summary">
-          <span>Log Observation → Sanjaya</span>
-          <span class="pill prov-demo">Unverified Session Log</span>
-        </summary>
-        <div class="disclosure-body">
-          <label class="consent-row">
-            <input id="gpsConsentCheckbox" type="checkbox" />
-            <span>Share coarsened device GPS (~110 m grid, unverified; not anonymous) when logging in camera mode. Unchecking cancels or revokes pending GPS logs.</span>
-          </label>
-          <p id="logPreviewMeta" class="log-preview-meta">Pending payload: simulated scenario using demo fallback coordinates (Khurda, Odisha).</p>
-          <p id="logErrorMsg" class="field-error" role="alert" hidden></p>
-          <div class="log-actions">
-            <button id="btnLogSanjaya" class="btn danger">Log Glare Spot -&gt; Sanjaya</button>
-          </div>
-        </div>
-      </details>
-
-      <p class="provenance-footnote">
-        Live UI outputs come from the on-device JS engine (parametric <code>D_vis</code>, modelled, not calibrated field ranging). Deterministic Python benchmark outputs are shown separately on the <strong>Tests</strong> tab.
+      <p class="provenance-footnote live-disclaimer">
+        <svg class="info-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+        <span><strong>Advisory only.</strong> Demo measurements are modelled, not field-verified. Never rely on this prototype while driving. Python benchmarks are shown separately on the <strong>Tests</strong> tab.</span>
       </p>
 
       <video id="hiddenVideo" playsinline muted loop style="display:none;"></video>
@@ -264,35 +420,62 @@
 
     <!-- TAB 2: ODISHA NIGHT-GLARE AUDIT MAP (COERS SANJAYA + OFFLINE FALLBACK) -->
     <section id="tab-map" class="tab-panel" role="tabpanel" aria-labelledby="tabBtnMap">
-      <div class="panel">
-        <div class="panel-head">
-          <span>Odisha Rural Night-Glare Audit Map (NH-16 &amp; Untolled SHs)</span>
-          <div class="panel-actions">
-            <button id="btnToggleOfflineMap" class="btn">Toggle Offline SVG Map</button>
-            <a href="/api/sanjaya/download" class="btn primary">Download CoERS Sanjaya GeoJSON</a>
-          </div>
+      <div class="page-head">
+        <div class="page-head-text">
+          <div class="page-kicker"><span class="kicker-dash" aria-hidden="true"></span><span>02 / CORRIDOR AUDIT</span></div>
+          <h2 class="page-title">Road visibility map</h2>
+          <p class="page-subtitle">Review corridor observations and identify where road infrastructure needs attention.</p>
         </div>
-        <p class="panel-note">
-          Seeded illustrative corridor coordinates demonstrate CoERS Sanjaya GeoJSON aggregation. Session logs sent from Tab 1 are tagged separately as unverified logs (never field measurements). Automatic offline SVG fallback activates when online tiles are unavailable.
-        </p>
-        <div id="sanjayaMap"></div>
-        <div id="offlineMapWrap" style="display:none;">
-          <div class="offline-map-head">
-            <strong class="offline-title">Offline Odisha Corridor Map (Airplane-Mode Fallback - Click Any Hotspot)</strong>
-            <span id="offlineSelectedInfo" class="offline-info">Click a circular marker to inspect OHI and fix prescription.</span>
-          </div>
-          <svg id="offlineCorridorSvg" viewBox="0 0 820 340"></svg>
+        <div class="page-head-pills">
+          <span id="mapProvenancePill" class="pill warn">Loading corridors…</span>
         </div>
       </div>
 
-      <div class="panel">
-        <div class="panel-head">
-          <span>Prioritized Low-Cost Rural Infrastructure Fixes</span>
-          <div class="panel-actions">
-            <input id="corridorSearchInput" class="corridor-search" type="search" placeholder="Filter corridor, district, or fix..." aria-label="Filter corridors" />
+      <div class="map-card">
+        <div class="map-toolbar">
+          <span id="mapStatusIndicator" class="map-status"><span class="status-dot" aria-hidden="true"></span><span id="mapStatusText">Offline · SVG fallback</span></span>
+          <div class="map-toolbar-actions">
+            <button id="btnToggleOfflineMap" type="button" class="map-switch-btn is-on" role="switch" aria-checked="true" aria-label="Toggle offline SVG map">
+              <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+              <span>Offline SVG map</span>
+            </button>
+            <a href="/api/sanjaya/download" class="map-export-btn">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 3v12" />
+                <path d="M7 10l5 5 5-5" />
+                <path d="M5 21h14" />
+              </svg>
+              <span>Sanjaya GeoJSON</span>
+            </a>
           </div>
         </div>
-        <div class="table-wrap">
+
+        <div class="map-viewport">
+          <div id="sanjayaMap" style="display:none;"></div>
+          <div id="offlineMapWrap" class="offline-map-wrap">
+            <svg id="offlineCorridorSvg" viewBox="0 0 820 340" role="img" aria-label="Offline corridor visibility projection"></svg>
+            <div id="mapEmptyOverlay" class="map-empty-overlay" hidden>
+              <strong id="mapEmptyTitle">No mapped corridor observations</strong>
+              <p id="mapEmptyDesc">India · rural roads and highways. The background is illustrative, not a geographic basemap.</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="map-foot">
+          <span id="offlineSelectedInfo" class="map-foot-meta">Loading corridor records…</span>
+          <span id="mapProvenanceNote" class="map-foot-note">Seeded illustrative data · Not field-measured</span>
+        </div>
+      </div>
+
+      <section class="map-section" aria-labelledby="mapPriorityTitle">
+        <div class="map-section-head">
+          <div>
+            <h2 id="mapPriorityTitle" class="map-section-title">Rural infrastructure priorities</h2>
+            <p id="corridorPrioritySubtitle" class="map-section-sub">Seeded illustrative corridor coordinates demonstrate CoERS Sanjaya GeoJSON aggregation. Session logs sent from Live are tagged separately as unverified logs.</p>
+          </div>
+          <input id="corridorSearchInput" class="corridor-search" type="search" placeholder="Filter corridor, district, or fix..." aria-label="Filter corridors" />
+        </div>
+        <div class="table-wrap map-table-wrap">
           <table id="corridorTable">
             <thead>
               <tr>
@@ -307,157 +490,432 @@
             <tbody></tbody>
           </table>
         </div>
-      </div>
+      </section>
 
-      <div class="panel">
-        <div class="panel-head">
-          <span>CoERS DDHI District Budget Optimizer (Nilsson-Elvik Power Model)</span>
-          <span id="ddhiSummaryPill" class="pill safe">Ready</span>
+      <section class="map-section" aria-labelledby="ddhiSectionTitle">
+        <div class="disclosure-group">
+          <details class="disclosure-item">
+            <summary class="disclosure-summary">
+              <span class="disclosure-summary-main" id="ddhiSectionTitle">CoERS DDHI district budget optimizer <span id="ddhiSummaryPill" class="pill safe" style="margin-left:8px;">Ready</span></span>
+              <svg class="disclosure-chevron" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
+            </summary>
+            <div class="disclosure-body">
+              <p class="map-section-sub" style="margin-bottom:10px;">Ranks Odisha corridors using the Nilsson-Elvik rural speed-fatality power law (n=4.1), Wramborg VRU survival curve, OHI severity, and proactive near-miss status within a DRSC budget.</p>
+              <div class="ddhi-controls">
+                <label for="ddhiBudgetInput" class="ddhi-label">District Budget (INR)</label>
+                <input id="ddhiBudgetInput" class="corridor-search ddhi-input" type="number" min="50000" max="50000000" step="50000" value="500000" />
+                <div class="ddhi-preset-group">
+                  <button type="button" class="btn ddhi-preset" data-budget="300000">INR 3L</button>
+                  <button type="button" class="btn ddhi-preset" data-budget="500000">INR 5L</button>
+                  <button type="button" class="btn ddhi-preset" data-budget="1000000">INR 10L</button>
+                </div>
+                <button id="btnOptimizeDdhi" type="button" class="btn primary ddhi-submit">Optimize Budget</button>
+              </div>
+              <div class="table-wrap map-table-wrap">
+                <table id="ddhiTable">
+                  <thead>
+                    <tr>
+                      <th>Status</th>
+                      <th>Corridor &amp; District</th>
+                      <th>Speed -&gt; Safe</th>
+                      <th>Kinetic / Fatal Drop (n=4.1)</th>
+                      <th>VRU Fatality Shift</th>
+                      <th>Fix Cost</th>
+                    </tr>
+                  </thead>
+                  <tbody></tbody>
+                </table>
+              </div>
+              <p id="ddhiDisclaimer" class="map-section-note">
+                Indicative epidemiological speed-risk reduction assuming compliance; seeded Odisha corridors are illustrative until field-validated via CoERS Sanjaya.
+              </p>
+            </div>
+          </details>
         </div>
-        <p class="panel-note">
-          Ranks Odisha corridors using the <strong>Nilsson-Elvik rural speed-fatality power law (n=4.1)</strong>, Wramborg VRU survival curve, OHI severity, and proactive near-miss status to pick the highest-impact fixes within a District Road Safety Committee (DRSC) budget.
-        </p>
-        <div class="panel-actions" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0;">
-          <label for="ddhiBudgetInput" style="font-size:12px;color:var(--ink-muted);">District Budget (INR):</label>
-          <input id="ddhiBudgetInput" class="corridor-search" type="number" min="50000" max="50000000" step="50000" value="500000" style="min-width:130px;width:140px;" />
-          <button type="button" class="btn ddhi-preset" data-budget="300000">INR 3L</button>
-          <button type="button" class="btn ddhi-preset" data-budget="500000">INR 5L</button>
-          <button type="button" class="btn ddhi-preset" data-budget="1000000">INR 10L</button>
-          <button id="btnOptimizeDdhi" type="button" class="btn primary">Optimize Budget</button>
-        </div>
-        <div class="table-wrap">
-          <table id="ddhiTable">
-            <thead>
-              <tr>
-                <th>Status</th>
-                <th>Corridor &amp; District</th>
-                <th>Speed -&gt; Safe</th>
-                <th>Kinetic / Fatal Drop (n=4.1)</th>
-                <th>VRU Fatality Shift</th>
-                <th>Fix Cost</th>
-              </tr>
-            </thead>
-            <tbody></tbody>
-          </table>
-        </div>
-        <p id="ddhiDisclaimer" class="panel-note" style="margin-top:8px;font-size:11.5px;">
-          Indicative epidemiological speed-risk reduction assuming compliance; seeded Odisha corridors are illustrative until field-validated via CoERS Sanjaya.
-        </p>
-      </div>
+      </section>
     </section>
 
-    <!-- TAB 3: REAL INDIAN ROAD VERIFICATION & SYNTHETIC PHYSICS STRESS-TEST -->
+    <!-- TAB 3: TESTS & VALIDATION (FIGMA TESTS REFERENCE + PROGRESSIVE DISCLOSURE) -->
     <section id="tab-bench" class="tab-panel" role="tabpanel" aria-labelledby="tabBtnBench">
-      <div class="panel">
-        <div class="panel-head">
-          <span>Real-World Indian Road Verification (IDD-AW, 157 Genuine Frames)</span>
-          <span id="realBenchPill" class="pill warn">Loading IDD-AW...</span>
+      <div class="page-head">
+        <div class="page-head-text">
+          <div class="page-kicker"><span class="kicker-dash" aria-hidden="true"></span><span>03 / ENGINEERING VALIDATION</span></div>
+          <h2 class="page-title">Tests &amp; validation</h2>
+          <p class="page-subtitle">Controlled synthetic scenarios, benchmark availability and fail-safe verification.</p>
         </div>
-        <p class="panel-note">
-          Unmodified <code>tier1_phone_rgb</code> Python engine evaluated at <code>480x270</code> on 157 real Indian frames from <strong>IDD-AW</strong> (Shaik et al., WACV 2024). Assumed test speeds and limits are explicit inputs (IDD-AW has no GPS speed labels); real failure modes (overcast sky glare, roadside foliage) are reported honestly.
-        </p>
-        <div class="table-wrap" style="margin-top:8px;">
-          <table id="realBenchTable">
-            <thead>
-              <tr>
-                <th>IDD-AW Condition</th>
-                <th>Frames</th>
-                <th>Median / p95 CPU</th>
-                <th>Glare Active</th>
-                <th>Median D_vis / OHI</th>
-                <th>HUD Advisory (Assumed Speed)</th>
-              </tr>
-            </thead>
-            <tbody></tbody>
-          </table>
-        </div>
-        <div class="split-grid" style="margin-top:12px;">
-          <figure class="video-card" style="margin:0;">
-            <div class="video-card-head"><span>Real Indian Night (IDD-AW val/106)</span></div>
-            <img src="/assets/real_proof_frames/proof_night.png" alt="Real Indian Night IDD-AW Proof" width="972" height="354" loading="lazy" decoding="async" class="responsive-img" />
-          </figure>
-          <figure class="video-card" style="margin:0;">
-            <div class="video-card-head"><span>Real Indian Rain (IDD-AW val/41)</span></div>
-            <img src="/assets/real_proof_frames/proof_rain.png" alt="Real Indian Rain IDD-AW Proof" width="972" height="354" loading="lazy" decoding="async" class="responsive-img" />
-          </figure>
-          <figure class="video-card" style="margin:0;">
-            <div class="video-card-head"><span>Real Indian Dusk (IDD-AW val/149)</span></div>
-            <img src="/assets/real_proof_frames/proof_dusk.png" alt="Real Indian Dusk IDD-AW Proof" width="972" height="354" loading="lazy" decoding="async" class="responsive-img" />
-          </figure>
-          <figure class="video-card" style="margin:0;">
-            <div class="video-card-head"><span>Real Indian Daytime Failure Case (IDD-AW val/91)</span></div>
-            <img src="/assets/real_proof_frames/proof_daytime.png" alt="Real Indian Daytime IDD-AW Honest Failure Proof" width="972" height="354" loading="lazy" decoding="async" class="responsive-img" />
-          </figure>
+        <div class="page-head-pills">
+          <span id="benchCpuPill" class="pill muted">Loading…</span>
         </div>
       </div>
 
-      <div class="panel">
-        <div class="panel-head">
-          <span>Controlled Synthetic Physics Stress-Test (Python CLI Output)</span>
-          <span id="benchCpuPill" class="pill muted">Loading...</span>
+      <div class="tests-grid">
+        <div class="surface-card">
+          <div class="surface-card-head">
+            <h3 class="surface-card-title">Synthetic physics scenarios</h3>
+            <p class="surface-card-sub">Open any of the 6 controlled scenarios directly in Live.</p>
+          </div>
+          <div class="scenario-list" role="list">
+            <button type="button" class="scenario-row" data-scenario="led_glare_backlit_cattle">
+              <span class="scenario-dot is-danger" aria-hidden="true"></span>
+              <span class="scenario-name">White LED glare + unlit cattle</span>
+              <span class="scenario-meta">80 limit</span>
+              <span class="scenario-arrow" aria-hidden="true">→</span>
+            </button>
+            <button type="button" class="scenario-row" data-scenario="pitch_black_black_clothes">
+              <span class="scenario-dot is-danger" aria-hidden="true"></span>
+              <span class="scenario-name">Pitch-black matte-black clothes</span>
+              <span class="scenario-meta">80 limit</span>
+              <span class="scenario-arrow" aria-hidden="true">→</span>
+            </button>
+            <button type="button" class="scenario-row" data-scenario="pitch_black_parked_tractor">
+              <span class="scenario-dot is-danger" aria-hidden="true"></span>
+              <span class="scenario-name">Stationary unlit tractor-trolley</span>
+              <span class="scenario-meta">80 limit</span>
+              <span class="scenario-arrow" aria-hidden="true">→</span>
+            </button>
+            <button type="button" class="scenario-row" data-scenario="heavy_rain_wipers_glare">
+              <span class="scenario-dot is-warn" aria-hidden="true"></span>
+              <span class="scenario-name">Heavy monsoon rain + wipers</span>
+              <span class="scenario-meta">80 limit</span>
+              <span class="scenario-arrow" aria-hidden="true">→</span>
+            </button>
+            <button type="button" class="scenario-row" data-scenario="halogen_glare_bumpy_road">
+              <span class="scenario-dot is-warn" aria-hidden="true"></span>
+              <span class="scenario-name">Halogen IR glare + bumpy road</span>
+              <span class="scenario-meta">80 limit</span>
+              <span class="scenario-arrow" aria-hidden="true">→</span>
+            </button>
+            <button type="button" class="scenario-row" data-scenario="daytime_rural_village">
+              <span class="scenario-dot is-safe" aria-hidden="true"></span>
+              <span class="scenario-name">Daytime rural village entry</span>
+              <span class="scenario-meta">40 limit</span>
+              <span class="scenario-arrow" aria-hidden="true">→</span>
+            </button>
+          </div>
         </div>
-        <p class="panel-note">
-          Deterministic Python outputs from <code>scripts/benchmark_failures.py</code> (<code>results/synthetic_stress_test.json</code>). Kept strictly separate from Tab 1's live JS engine: Scenario 1 reads <code>50.4 km/h</code> (HUD <code>50</code>, glare <code>0.060</code>) in Python vs. <code>~49.5 km/h</code> (HUD <code>45</code>, glare <code>~0.10</code>) in live JS due to renderer sampling differences.
-        </p>
-        <img src="/assets/benchmark_charts.png" alt="NIVIS Controlled Synthetic Physics Stress-Test Charts" width="1932" height="756" loading="lazy" decoding="async" class="responsive-img" />
-        <div class="table-wrap" style="margin-top:12px;">
-          <table id="benchTable">
-            <thead>
-              <tr>
-                <th>Controlled Condition</th>
-                <th>Baseline First Detect</th>
-                <th>Tier-1 (INR 0 Phone)</th>
-                <th>Tier-2 (850nm Roadmap)</th>
-                <th>Recall (Base / T1 / T2)</th>
-                <th>FP Frames</th>
-                <th>OHI -&gt; Clamped V_advisory (HUD)</th>
-              </tr>
-            </thead>
-            <tbody></tbody>
-          </table>
-        </div>
-        <div id="failsafeStrip" class="callout safe-callout">
-          <strong>Fail-Safe UNASSESSABLE &amp; Glare Recovery Unit Verification:</strong>
-          <div id="failsafeDetails">Loading...</div>
-        </div>
-        <div class="callout warn-callout">
-          <strong>Honest Failure Modes &amp; Real Night Footage Challenges:</strong>
-          <ul id="honestLimitsList"></ul>
+
+        <div class="surface-card">
+          <div class="surface-card-head">
+            <h3 class="surface-card-title">Tier-1 / Tier-2 comparison</h3>
+            <p id="benchComparisonSub" class="surface-card-sub">Synthetic Python benchmark outputs. Kept separate from Live JS.</p>
+          </div>
+          <div class="table-wrap compact-table-wrap">
+            <table id="tierSummaryTable">
+              <thead>
+                <tr>
+                  <th>Measure</th>
+                  <th>Tier 1</th>
+                  <th>Tier 2 (est.)</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><td>Visibility range</td><td id="sumT1Vis" class="num-muted">No data</td><td id="sumT2Vis" class="num-muted">No data</td></tr>
+                <tr><td>Detection recall</td><td id="sumT1Rec" class="num-muted">No data</td><td id="sumT2Rec" class="num-muted">No data</td></tr>
+                <tr><td>Processing performance</td><td id="sumT1Cpu" class="num-muted">No data</td><td class="num-muted">No data</td></tr>
+                <tr><td>IDD-AW real frames</td><td id="sumRealFrames" class="num-muted">No data</td><td class="num-muted">No data</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="card-footnote">Tier 2 is a roadmap, not validated hardware. Python outputs differ slightly from live JS due to renderer sampling.</p>
         </div>
       </div>
+
+      <section class="tests-section" aria-labelledby="failsafeHeading">
+        <h3 id="failsafeHeading" class="map-section-title">Fail-safe verification</h3>
+        <p class="map-section-sub">Checks Python benchmark fixtures (occluded lens, blur, stale/poor GPS, glare decay, hysteresis). Does not replace physical road testing.</p>
+        <div class="failsafe-bar">
+          <button id="btnRunChecks" type="button" class="btn-outline-icon">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M9 3h6" /><path d="M10 3v6l-4 8a2 2 0 0 0 1.8 3h8.4a2 2 0 0 0 1.8-3l-4-8V3" />
+            </svg>
+            <span>Refresh benchmark checks</span>
+          </button>
+          <span id="failsafeSummaryText" class="failsafe-status">Not loaded in this session</span>
+        </div>
+        <details id="failsafeStrip" class="disclosure-item">
+          <summary class="disclosure-summary">
+            <span>Detailed fail-safe fixture output</span>
+            <svg class="disclosure-chevron" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
+          </summary>
+          <div class="disclosure-body">
+            <div id="failsafeDetails" class="failsafe-detail-text">Loading…</div>
+          </div>
+        </details>
+      </section>
+
+      <section class="tests-section" aria-labelledby="limitsHeading">
+        <h3 id="limitsHeading" class="map-section-title">Known limitations</h3>
+        <div id="honestLimitsList" class="disclosure-group">
+          <details class="disclosure-item">
+            <summary class="disclosure-summary">
+              <span>Glare and degraded inputs</span>
+              <svg class="disclosure-chevron" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
+            </summary>
+            <div class="disclosure-body">
+              <p>Extreme oncoming glare, lens occlusion, or severe blur degrades visibility estimation and triggers UNASSESSABLE fail-safe suppression.</p>
+            </div>
+          </details>
+          <details class="disclosure-item">
+            <summary class="disclosure-summary">
+              <span>Stopping distance is a model estimate</span>
+              <svg class="disclosure-chevron" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
+            </summary>
+            <div class="disclosure-body">
+              <p>Safe-speed and stopping-distance values come from the IRC parametric braking model and unverified camera estimates, not calibrated vehicle telemetry.</p>
+            </div>
+          </details>
+          <details class="disclosure-item">
+            <summary class="disclosure-summary">
+              <span>Synthetic scenarios are not field trials</span>
+              <svg class="disclosure-chevron" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
+            </summary>
+            <div class="disclosure-body">
+              <p>Controlled synthetic stress-tests verify deterministic software behavior only. Physical-device Android/Chrome night-road validation remains pending.</p>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section class="tests-section" aria-labelledby="detailedBenchHeading">
+        <h3 id="detailedBenchHeading" class="map-section-title">Detailed benchmark evidence</h3>
+        <div class="disclosure-group">
+          <details class="disclosure-item">
+            <summary class="disclosure-summary">
+              <span>Full synthetic stress-test table &amp; charts (Python CLI)</span>
+              <svg class="disclosure-chevron" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
+            </summary>
+            <div class="disclosure-body">
+              <p class="map-section-sub" style="margin-bottom:10px;">
+                Deterministic Python outputs from <code>scripts/benchmark_failures.py</code> (<code>results/synthetic_stress_test.json</code>). Scenario 1 reads <code>50.4 km/h</code> (HUD <code>50</code>) in Python vs. <code>~49.5 km/h</code> (HUD <code>45</code>) in live JS.
+              </p>
+              <img src="/assets/benchmark_charts.png" alt="NIVIS Controlled Synthetic Physics Stress-Test Charts" width="1932" height="756" loading="lazy" decoding="async" class="responsive-img" />
+              <div class="table-wrap map-table-wrap" style="margin-top:12px;">
+                <table id="benchTable">
+                  <thead>
+                    <tr>
+                      <th>Controlled Condition</th>
+                      <th>Baseline First Detect</th>
+                      <th>Tier-1 (INR 0 Phone)</th>
+                      <th>Tier-2 (850nm Roadmap)</th>
+                      <th>Recall (Base / T1 / T2)</th>
+                      <th>FP Frames</th>
+                      <th>OHI -&gt; Clamped V_advisory (HUD)</th>
+                    </tr>
+                  </thead>
+                  <tbody></tbody>
+                </table>
+              </div>
+            </div>
+          </details>
+
+          <details class="disclosure-item">
+            <summary class="disclosure-summary">
+              <span class="disclosure-summary-main">Real-world Indian road verification (IDD-AW, 157 frames) <span id="realBenchPill" class="pill warn" style="margin-left:8px;">Loading…</span></span>
+              <svg class="disclosure-chevron" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
+            </summary>
+            <div class="disclosure-body">
+              <p class="map-section-sub" style="margin-bottom:10px;">
+                Unmodified <code>tier1_phone_rgb</code> Python engine evaluated at <code>480x270</code> on 157 real Indian frames from <strong>IDD-AW</strong> (Shaik et al., WACV 2024). Assumed test speeds and limits are explicit inputs (IDD-AW has no GPS speed labels).
+              </p>
+              <div class="table-wrap map-table-wrap">
+                <table id="realBenchTable">
+                  <thead>
+                    <tr>
+                      <th>IDD-AW Condition</th>
+                      <th>Frames</th>
+                      <th>Median / p95 CPU</th>
+                      <th>Glare Active</th>
+                      <th>Median D_vis / OHI</th>
+                      <th>HUD Advisory (Assumed Speed)</th>
+                    </tr>
+                  </thead>
+                  <tbody></tbody>
+                </table>
+              </div>
+              <div class="proof-grid" style="margin-top:12px;">
+                <figure class="video-card" style="margin:0;">
+                  <div class="video-card-head"><span>Real Indian Night (IDD-AW val/106)</span></div>
+                  <img src="/assets/real_proof_frames/proof_night.png" alt="Real Indian Night IDD-AW Proof" width="972" height="354" loading="lazy" decoding="async" class="responsive-img" />
+                </figure>
+                <figure class="video-card" style="margin:0;">
+                  <div class="video-card-head"><span>Real Indian Rain (IDD-AW val/41)</span></div>
+                  <img src="/assets/real_proof_frames/proof_rain.png" alt="Real Indian Rain IDD-AW Proof" width="972" height="354" loading="lazy" decoding="async" class="responsive-img" />
+                </figure>
+                <figure class="video-card" style="margin:0;">
+                  <div class="video-card-head"><span>Real Indian Dusk (IDD-AW val/149)</span></div>
+                  <img src="/assets/real_proof_frames/proof_dusk.png" alt="Real Indian Dusk IDD-AW Proof" width="972" height="354" loading="lazy" decoding="async" class="responsive-img" />
+                </figure>
+                <figure class="video-card" style="margin:0;">
+                  <div class="video-card-head"><span>Real Indian Daytime Failure Case (IDD-AW val/91)</span></div>
+                  <img src="/assets/real_proof_frames/proof_daytime.png" alt="Real Indian Daytime IDD-AW Honest Failure Proof" width="972" height="354" loading="lazy" decoding="async" class="responsive-img" />
+                </figure>
+              </div>
+            </div>
+          </details>
+        </div>
+      </section>
     </section>
 
-    <!-- TAB 4: TIER-2 850nm OPTICAL EXTENSION / HARDWARE ROADMAP -->
+    <!-- TAB 4: TIER-2 850nm OPTICAL EXTENSION (FIGMA SPEC REFERENCE) -->
     <section id="tab-hw" class="tab-panel" role="tabpanel" aria-labelledby="tabBtnHw">
-      <div class="panel">
-        <div class="panel-head">
-          <span>Tier-2 Optical Extension / Hardware Roadmap: INR 1,500 850 nm NIR Pod</span>
-          <span class="pill warn">Tier-1 = PoC Today · Tier-2 = Roadmap</span>
+      <div class="page-head">
+        <div class="page-head-text">
+          <div class="page-kicker"><span class="kicker-dash" aria-hidden="true"></span><span>04 / HARDWARE ROADMAP</span></div>
+          <h2 class="page-title">Tier-2 optical extension</h2>
+          <p class="page-subtitle">An 850 nm near-infrared path for evaluating low-light visibility beyond Tier 1.</p>
         </div>
-        <p class="panel-note">
-          <strong>Why Tier-2 Exists:</strong> A bare INR 6,000 phone obeys visible-light physics (matte-black cotton absorbs ~96.5% of 400–700 nm light). At <strong>850 nm NIR</strong>, dyed cotton reflects <strong>45–80%</strong> while 6000K White LED headlights emit <strong>&lt;3%</strong>. Mounting a compact 12V 850 nm IR illuminator <strong>externally on the front bumper/grille (IP65)</strong> avoids interior windshield IR backscatter and PVB solar-glass attenuation, delivering a realistic <strong>35 to 55 m</strong> effective night envelope.
-        </p>
-        <p class="panel-note note-warn">
-          <strong>Honest Physical &amp; Platform Notes:</strong> (1) Carbon-black targets (rubber tires, wet asphalt) remain low-reflectance at 850 nm; older Halogen trucks still emit ~46% relative IR. (2) Because 850 nm lies in the human retinal hazard band (no blink reflex), the external emitter requires <strong>IEC 62471 Class 1</strong> beam-divergence and power capping. (3) Browser <code>getUserMedia</code> supports USB-C UVC cameras on desktop and Android 14+ Camera2-UVC devices; older Android Go phones require a lightweight native Android <code>libuvc</code> bridge.
-        </p>
-        <img src="/assets/nir_pod_schematic.svg" alt="NIVIS Tier-2 850nm NIR Spectral-Split Schematic" width="920" height="435" loading="lazy" decoding="async" class="responsive-img" />
-        <div class="table-wrap" style="margin-top:12px;">
-          <table>
+        <div class="page-head-pills">
+          <span class="pill muted spec-roadmap-badge">ROADMAP · NOT DEPLOYED</span>
+        </div>
+      </div>
+
+      <div class="spec-grid">
+        <div class="surface-card spec-diagram-card">
+          <div class="surface-card-head">
+            <h3 class="surface-card-title">From illumination to image</h3>
+            <p class="surface-card-sub">Proposed optical path · Functional diagram, not to scale</p>
+          </div>
+          <div class="optical-diagram-wrap">
+            <svg class="optical-diagram" viewBox="0 0 600 220" role="img" aria-label="Proposed 850 nm emitter illuminating road scene and returning to NIR camera with bandpass filter">
+              <defs>
+                <pattern id="specGrid" width="30" height="30" patternUnits="userSpaceOnUse">
+                  <path d="M 30 0 L 0 0 0 30" fill="none" class="opt-grid" />
+                </pattern>
+              </defs>
+              <rect width="600" height="220" fill="url(#specGrid)" />
+              <!-- Copper IR illumination beam -->
+              <polygon points="122,74 282,42 282,158 122,126" class="opt-beam-fill" />
+              <line x1="122" y1="74" x2="282" y2="42" class="opt-beam-edge" />
+              <line x1="122" y1="126" x2="282" y2="158" class="opt-beam-edge" />
+              <!-- Emitter block -->
+              <rect x="64" y="64" width="58" height="72" rx="6" class="opt-box" />
+              <line x1="78" y1="84" x2="108" y2="84" class="opt-emitter-bar" />
+              <line x1="78" y1="100" x2="108" y2="100" class="opt-emitter-bar" />
+              <line x1="78" y1="116" x2="108" y2="116" class="opt-emitter-bar" />
+              <!-- Road scene plane -->
+              <line x1="282" y1="24" x2="282" y2="176" class="opt-plane" />
+              <!-- Reflected NIR return rays -->
+              <line x1="282" y1="54" x2="438" y2="90" class="opt-return" />
+              <line x1="282" y1="146" x2="438" y2="110" class="opt-return" />
+              <!-- Camera housing + lens -->
+              <rect x="438" y="68" width="84" height="64" rx="4" class="opt-box" />
+              <circle cx="468" cy="100" r="15" class="opt-lens" />
+              <line x1="522" y1="100" x2="548" y2="100" class="opt-out-arrow" />
+              <polyline points="540,92 548,100 540,108" class="opt-out-arrow" />
+              <!-- Axis labels -->
+              <text x="93" y="200" text-anchor="middle" class="opt-label">850 nm emitter</text>
+              <text x="282" y="200" text-anchor="middle" class="opt-label">Road scene</text>
+              <text x="480" y="200" text-anchor="middle" class="opt-label">NIR camera</text>
+            </svg>
+          </div>
+        </div>
+
+        <div class="surface-card">
+          <div class="surface-card-head">
+            <h3 class="surface-card-title">Prototype to optical extension</h3>
+          </div>
+          <div class="spec-tier-block">
+            <div class="spec-tier-kicker">TIER 1 · CURRENT PROTOTYPE</div>
+            <p class="spec-tier-copy">The smartphone camera is the intended input, running on-device JavaScript vision and IRC braking advisory today at INR 0.</p>
+          </div>
+          <div class="spec-tier-divider"></div>
+          <div class="spec-tier-block">
+            <div class="spec-tier-kicker">TIER 2 · PROPOSED HARDWARE</div>
+            <p class="spec-tier-copy">An external emitter lights the scene in near-infrared. A compatible NoIR sensor and 850 nm bandpass filter capture the return for evaluation by the phone. Any visibility gain remains unverified.</p>
+          </div>
+        </div>
+      </div>
+
+      <section class="tests-section" aria-labelledby="specBomHeading">
+        <h3 id="specBomHeading" class="map-section-title">Component cost estimates</h3>
+        <p class="map-section-sub">Unconfirmed estimates (not vendor quotations). Supplier, part numbers, and pricing have not been verified.</p>
+        <div class="table-wrap map-table-wrap" style="margin-top:12px;">
+          <table class="spec-bom-table">
             <thead>
-              <tr><th>Component</th><th>Specification &amp; Mounting</th><th>Est. Cost (INR)</th><th>Purpose</th></tr>
+              <tr>
+                <th>Component</th>
+                <th class="col-right">Estimate (₹)</th>
+              </tr>
             </thead>
             <tbody>
-              <tr><td>USB-C UVC NoIR Camera</td><td>720p/1080p OV2710 / IMX291 without IR-cut (clean wiper zone or exterior)</td><td><strong>INR 600</strong></td><td>Captures 850 nm stream on desktop / Android 14+ UVC or native libuvc bridge</td></tr>
-              <tr><td>850 nm Bandpass Filter</td><td>850 nm +/- 25 nm OD3 visible-blocking glass</td><td><strong>INR 150</strong></td><td>Physically strips &gt;95% of oncoming 6000K White LED glare</td></tr>
-              <tr><td>External IP65 12V 850 nm IR Emitter</td><td>IEC 62471 Class-1 capped wide/focused emitter mounted on <strong>exterior bumper/grille</strong></td><td><strong>INR 650</strong></td><td>Avoids windshield IR backscatter &amp; PVB glass loss; 35 to 55 m realistic reach</td></tr>
-              <tr><td>Anti-Reflection Lens Hood + Clip</td><td>Matte-black windshield shroud / IP65 bracket</td><td><strong>INR 100</strong></td><td>Suppresses interior dashboard reflection on glass</td></tr>
-              <tr><td colspan="2"><strong>TOTAL TIER-2 HARDWARE ROADMAP ADD-ON (Plugs Into Existing Phone)</strong></td><td><strong class="cost-total">INR 1,500</strong></td><td><strong>Tier-1 PWA runs today at INR 0; Tier-2 extends dark-cloth physics</strong></td></tr>
+              <tr>
+                <td>
+                  <strong>USB-C UVC NoIR camera</strong>
+                  <div class="cell-sub">720p/1080p OV2710 / IMX291 without IR-cut filter.</div>
+                </td>
+                <td class="col-right mono-est">₹600 (est.)</td>
+              </tr>
+              <tr>
+                <td>
+                  <strong>850 nm bandpass filter</strong>
+                  <div class="cell-sub">850 nm ± 25 nm OD3 visible-blocking glass.</div>
+                </td>
+                <td class="col-right mono-est">₹150 (est.)</td>
+              </tr>
+              <tr>
+                <td>
+                  <strong>External IP65 12V 850 nm IR emitter</strong>
+                  <div class="cell-sub">IEC 62471 Class-1 capped mount for exterior bumper/grille.</div>
+                </td>
+                <td class="col-right mono-est">₹650 (est.)</td>
+              </tr>
+              <tr>
+                <td>
+                  <strong>Anti-reflection lens hood + clip</strong>
+                  <div class="cell-sub">Matte-black windshield shroud / IP65 mounting bracket.</div>
+                </td>
+                <td class="col-right mono-est">₹100 (est.)</td>
+              </tr>
+              <tr class="spec-total-row">
+                <td><strong>Estimated Tier-2 add-on total</strong> <span class="cell-sub-inline">(plugs into existing phone)</span></td>
+                <td class="col-right"><strong class="cost-total">₹1,500 (unconfirmed est.)</strong></td>
+              </tr>
             </tbody>
           </table>
         </div>
+      </section>
+
+      <div class="spec-safety-callout" role="note">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
+          <line x1="12" y1="9" x2="12" y2="13" /><line x1="12" y1="17" x2="12.01" y2="17" />
+        </svg>
+        <div>
+          <strong>Safety and platform constraints</strong>
+          <p>Evaluate invisible-emitter eye safety (IEC 62471 Class 1) before use. Phone IR-cut filters, external UVC camera support, power, and mounting limit compatibility. Road use and range (est. 35–55 m) are not validated.</p>
+        </div>
       </div>
+
+      <section class="tests-section" aria-labelledby="specDetailsHeading">
+        <h3 id="specDetailsHeading" class="map-section-title">Technical specifications &amp; schematics</h3>
+        <div class="disclosure-group">
+          <details class="disclosure-item">
+            <summary class="disclosure-summary">
+              <span>Detailed spectral-split schematic (850 nm vs 6000K LED)</span>
+              <svg class="disclosure-chevron" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
+            </summary>
+            <div class="disclosure-body">
+              <img src="/assets/nir_pod_schematic.svg" alt="NIVIS Tier-2 850nm NIR Spectral-Split Schematic" width="920" height="435" loading="lazy" decoding="async" class="responsive-img" />
+            </div>
+          </details>
+          <details class="disclosure-item">
+            <summary class="disclosure-summary">
+              <span>Optical physics &amp; Android UVC compatibility notes</span>
+              <svg class="disclosure-chevron" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
+            </summary>
+            <div class="disclosure-body spec-notes-body">
+              <p><strong>Why Tier-2 exists:</strong> A bare phone obeys visible-light physics (matte-black cotton absorbs ~96.5% of 400–700 nm light). At 850 nm NIR, dyed cotton reflects 45–80% while 6000K white LED headlights emit &lt;3%.</p>
+              <p><strong>Mounting &amp; envelope:</strong> Mounting a 12V 850 nm emitter externally on the bumper/grille (IP65) avoids interior windshield IR backscatter and PVB solar-glass attenuation (est. 35–55 m envelope, unvalidated).</p>
+              <p><strong>Residual limits:</strong> Carbon-black targets (rubber tires, wet asphalt) remain low-reflectance at 850 nm; older halogen trucks emit ~46% relative IR.</p>
+              <p><strong>Browser UVC support:</strong> <code>getUserMedia</code> supports USB-C UVC cameras on desktop and Android 14+ Camera2-UVC devices; older Android Go phones require a lightweight native Android <code>libuvc</code> bridge.</p>
+            </div>
+          </details>
+        </div>
+      </section>
     </section>
-  </main>
+      </main>
+    </div>
+  </div>
 
   <!-- SEPARATE OLED NIGHT COCKPIT HUD (true black + scotopic red) -->
   <div id="nightCockpit" role="dialog" aria-modal="true" aria-label="Night Cockpit HUD">
