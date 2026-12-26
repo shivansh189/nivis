@@ -62,6 +62,100 @@ export function classifyCompoundNearMiss(ohi, harshBrakeG, roadRoughnessIndex = 
   return null;
 }
 
+export function computeCircadianReactionDelta({
+  circadianFatigueMode = false,
+  localHour = null,
+  sessionDriveMinutes = 0.0,
+} = {}) {
+  if (!circadianFatigueMode) {
+    return { circadianDeltaS: 0.0, circadianStatus: "NOMINAL" };
+  }
+  let hourDelta = 0.0;
+  let status = "NOMINAL";
+  if (Number.isInteger(localHour) && localHour >= 0 && localHour <= 23) {
+    if (localHour >= 1 && localHour <= 4) {
+      hourDelta = 0.50;
+      status = "CIRCADIAN_TROUGH_01_05";
+    } else if (localHour === 0 || localHour === 5) {
+      hourDelta = 0.25;
+      status = "CIRCADIAN_TROUGH_01_05";
+    } else if (localHour === 22 || localHour === 23) {
+      hourDelta = 0.15;
+      status = "LATE_NIGHT";
+    }
+  }
+  const mins = typeof sessionDriveMinutes === "number" && Number.isFinite(sessionDriveMinutes) ? Math.max(0.0, sessionDriveMinutes) : 0.0;
+  const sessionDelta = mins > 120.0 ? Math.min(0.30, Math.max(0.0, (mins - 120.0) / 400.0)) : 0.0;
+  if (sessionDelta > 0.0 && status === "NOMINAL") status = "LATE_NIGHT";
+  return {
+    circadianDeltaS: +Math.min(0.80, hourDelta + sessionDelta).toFixed(2),
+    circadianStatus: status,
+  };
+}
+
+// Built-in Airplane-Mode offline fallback Odisha corridors (synced with engine/sanjaya_audit.py)
+export const OFFLINE_SANJAYA_BLACKSPOTS = [
+  { id: "OD-NH16-KHD-01", name: "NH-16 Khurda-Jatni Undivided Transition", district: "Khurda, Odisha", lat: 20.1825, lon: 85.6168, peak_ohi: 2.48, measured_d_vis_m: 34.0, is_seeded: true },
+  { id: "OD-NH16-BLG-02", name: "NH-16 Tangi-Balugaon Rural Market Stretch", district: "Khurda, Odisha", lat: 19.7542, lon: 85.2064, peak_ohi: 2.31, measured_d_vis_m: 39.0, is_seeded: true },
+  { id: "OD-NH16-RMB-03", name: "NH-16 Barkul-Rambha Curve Corridor", district: "Ganjam, Odisha", lat: 19.5174, lon: 85.0956, peak_ohi: 2.18, measured_d_vis_m: 31.0, is_seeded: true },
+  { id: "OD-SH13-PRK-04", name: "SH-13 Puri-Konark Unlit Rural Coastal Road", district: "Puri, Odisha", lat: 19.8620, lon: 85.9815, peak_ohi: 1.89, measured_d_vis_m: 36.0, is_seeded: true },
+  { id: "OD-MDR-ATG-05", name: "Cuttack-Athagarh Rural 2-Lane Undivided Road", district: "Cuttack, Odisha", lat: 20.5284, lon: 85.6231, peak_ohi: 1.96, measured_d_vis_m: 28.0, is_seeded: true },
+  { id: "OD-NH16-MNG-06", name: "NH-16 Manguli-Chhatia Freight Corridor", district: "Cuttack, Odisha", lat: 20.5812, lon: 85.9862, peak_ohi: 1.62, measured_d_vis_m: 44.0, is_seeded: true },
+];
+
+export function haversineDistanceM(lat1, lon1, lat2, lon2) {
+  const R = 6371000.0;
+  const toRad = (deg) => (deg * Math.PI) / 180.0;
+  const dLat = toRad(lat2 - lat1);
+  const dLon = toRad(lon2 - lon1);
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+  return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(Math.max(0, 1 - a)));
+}
+
+export function findNearestBlackspotAlert({ lat, lon, corridors = OFFLINE_SANJAYA_BLACKSPOTS, radiusM = 500.0 }) {
+  if (!Number.isFinite(lat) || !Number.isFinite(lon) || !Array.isArray(corridors)) {
+    return { active: false, distanceM: null, corridorId: null, corridorName: null, message: null };
+  }
+  const rad = Math.max(50.0, Math.min(5000.0, Number.isFinite(radiusM) ? radiusM : 500.0));
+  let best = null;
+  let bestDist = Infinity;
+  for (const pt of corridors) {
+    if (!pt || !Number.isFinite(pt.lat) || !Number.isFinite(pt.lon)) continue;
+    const isHighRisk = Boolean(
+      pt.proactive_near_miss ||
+      pt.consensus_status === "Confirmed Blackspot" ||
+      (Number.isFinite(pt.peak_ohi) && pt.peak_ohi >= 1.5)
+    );
+    if (!isHighRisk) continue;
+    const d = haversineDistanceM(lat, lon, pt.lat, pt.lon);
+    if (d <= rad && d < bestDist) {
+      bestDist = d;
+      const dVis = Number.isFinite(pt.measured_d_vis_m) && pt.measured_d_vis_m > 0 ? pt.measured_d_vis_m : 35.0;
+      const mu = 0.36;
+      const a = GRAVITY * mu;
+      const tr = 2.0;
+      const vSafe = Math.min(80, Math.max(15, +(a * (-tr + Math.sqrt(tr * tr + (2 * dVis) / a)) * 3.6).toFixed(1)));
+      const hudV = floorTo5Kmh(vSafe);
+      best = {
+        active: true,
+        distanceM: +d.toFixed(1),
+        radiusM: rad,
+        corridorId: pt.id || "UNKNOWN",
+        corridorName: pt.name || "Dark Glare Zone",
+        district: pt.district || "Odisha",
+        peakOhi: Number.isFinite(pt.peak_ohi) ? +pt.peak_ohi.toFixed(2) : null,
+        advisorySpeedKmh: hudV,
+        proactiveNearMiss: Boolean(pt.proactive_near_miss),
+        isSeeded: Boolean(pt.is_seeded),
+        message: `PRE-GLARE SHIELD (${Math.round(d)} m ahead): ${pt.name || "Dark Zone"} - ease to ${hudV} km/h.`,
+      };
+    }
+  }
+  return best || { active: false, distanceM: null, corridorId: null, corridorName: null, message: null };
+}
+
 export class ImuRoughnessAndBrakeTracker {
   /**
    * Zero-dependency smartphone accelerometer tracker (World Bank IRI / Sayers proxy):
@@ -169,12 +263,22 @@ export function evaluateSpeedPhysics({
   gpsAgeS = null,
   gpsAccuracyM = null,
   roadRoughnessIndex = 0.0,
+  circadianFatigueMode = false,
+  localHour = null,
+  sessionDriveMinutes = 0.0,
 }) {
   const { muEff, iriProxy, pavementCondition, roughnessIndex } = computeEffectiveMu(
     vehicleClass,
     weather,
     roadRoughnessIndex,
   );
+  const { circadianDeltaS, circadianStatus } = computeCircadianReactionDelta({
+    circadianFatigueMode,
+    localHour,
+    sessionDriveMinutes,
+  });
+  const prof = VEHICLE_PROFILES[vehicleClass] || VEHICLE_PROFILES.car;
+  const effTr = +(prof.tr + circadianDeltaS).toFixed(2);
   // 1. Fail-Safe UNASSESSABLE Gate
   let unassessableReason = cameraUnassessableReason || null;
   if (!unassessableReason && liveGpsMode) {
@@ -207,11 +311,13 @@ export function evaluateSpeedPhysics({
       effectiveMu: muEff,
       iriProxyMPerKm: iriProxy,
       pavementCondition,
+      reactionTimeS: effTr,
+      circadianDeltaS,
+      circadianStatus,
       advisory: `UNASSESSABLE: ${unassessableReason}. Obey posted limits and drive cautiously.`,
     };
   }
 
-  const prof = VEHICLE_PROFILES[vehicleClass] || VEHICLE_PROFILES.car;
   const wAtten = WEATHER_VIS_ATTEN[weather] || 1.0;
   const g = Math.max(0, Math.min(1, glareIndex));
 
@@ -235,9 +341,9 @@ export function evaluateSpeedPhysics({
   dVis = Math.max(14.0, Math.min(140.0, dVis));
 
   const vMs = Math.max(0, speedKmh) / 3.6;
-  const dStop = vMs * prof.tr + (vMs * vMs) / (2.0 * GRAVITY * muEff);
+  const dStop = vMs * effTr + (vMs * vMs) / (2.0 * GRAVITY * muEff);
   const a = GRAVITY * muEff;
-  const vVisMs = a * (-prof.tr + Math.sqrt(prof.tr * prof.tr + (2.0 * dVis) / a));
+  const vVisMs = a * (-effTr + Math.sqrt(effTr * effTr + (2.0 * dVis) / a));
   const vVisKmh = Math.min(100, Math.max(15, +(vVisMs * 3.6).toFixed(1)));
 
   let vCurveKmh = null;
@@ -305,6 +411,9 @@ export function evaluateSpeedPhysics({
     effectiveMu: muEff,
     iriProxyMPerKm: iriProxy,
     pavementCondition,
+    reactionTimeS: effTr,
+    circadianDeltaS,
+    circadianStatus,
     advisory,
   };
 }

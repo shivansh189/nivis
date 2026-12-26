@@ -57,6 +57,8 @@
           <span id="visionModePill" class="pill muted">MODE: INIT</span>
         </div>
 
+        <div id="geofenceBanner" class="geofence-banner" role="status" aria-live="polite" hidden></div>
+
         <!-- CARTOGRAPHIC D_vis VS d_stop SCALE RULER -->
         <div id="visStopRuler" class="scale-ruler" aria-label="Visibility versus stopping distance scale">
           <div class="ruler-head">
@@ -184,6 +186,15 @@
               Pavement Roughness (IMU Proxy): <strong id="roughnessLabel">0% (IRI ~1.5)</strong>
               <input id="roughnessSlider" type="range" min="0" max="100" value="0" />
             </label>
+
+            <label class="ctrl">
+              Circadian Envelope (00-05 AM)
+              <select id="circadianSelect">
+                <option value="off">Off (Standard IRC t_r)</option>
+                <option value="auto">Auto (Device Local Clock)</option>
+                <option value="sim_3am">Simulate 03:00 AM Trough (+0.50s)</option>
+              </select>
+            </label>
           </div>
 
           <div class="drawer-tools">
@@ -191,6 +202,7 @@
             <button id="btnOcclude" class="btn">Test Occluded Lens</button>
             <button id="btnImu" type="button" class="btn">IMU Sensor: OFF</button>
             <button id="btnTestBrake" type="button" class="btn">Test Harsh Brake (0.48g)</button>
+            <button id="btnTestGeofence" type="button" class="btn">Test Geofence (320 m)</button>
           </div>
 
           <div class="secondary-kpi-strip">

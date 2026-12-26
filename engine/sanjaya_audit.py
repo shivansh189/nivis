@@ -567,3 +567,65 @@ def optimize_ddhi_budget(corridors: list[dict], budget_inr: int = 500000) -> dic
         },
         "methodology_disclaimer": DDHI_METHODOLOGY_DISCLAIMER,
     }
+
+
+def find_nearest_blackspot(
+    lat: float,
+    lon: float,
+    corridors: list[dict],
+    radius_m: float = 500.0,
+) -> dict:
+    """
+    Closed-loop offline/API geofence check: finds the closest high-risk dark glare or
+    proactive near-miss blackspot within `radius_m` (default 500 m) to trigger advance
+    pre-glare speed easing before the driver enters the blind stretch.
+    """
+    best = None
+    best_dist = float("inf")
+    rad = max(50.0, min(5000.0, float(radius_m)))
+
+    for pt in corridors:
+        plat, plon = pt.get("lat"), pt.get("lon")
+        if not (isinstance(plat, (int, float)) and isinstance(plon, (int, float)) and math.isfinite(plat) and math.isfinite(plon)):
+            continue
+        ohi = pt.get("peak_ohi")
+        is_high_risk = bool(
+            pt.get("proactive_near_miss")
+            or pt.get("consensus_status") == CONSENSUS_CONFIRMED
+            or (isinstance(ohi, (int, float)) and math.isfinite(ohi) and ohi >= 1.5)
+        )
+        if not is_high_risk:
+            continue
+        dist_m = haversine_distance_m(float(lat), float(lon), float(plat), float(plon))
+        if dist_m <= rad and dist_m < best_dist:
+            best_dist = dist_m
+            d_vis = pt.get("measured_d_vis_m")
+            if isinstance(d_vis, (int, float)) and math.isfinite(d_vis) and d_vis > 0:
+                v_safe, _, _, _ = compute_safe_speed_kmh(float(d_vis), "car", "dry", posted_speed_limit_kmh=80.0)
+                hud_v = max(15, int(math.floor(v_safe / 5.0) * 5))
+            else:
+                hud_v = 50
+            best = {
+                "active": True,
+                "distance_m": round(dist_m, 1),
+                "radius_m": round(rad, 1),
+                "corridor_id": pt.get("id", "UNKNOWN"),
+                "corridor_name": pt.get("name", "Dark Glare Zone"),
+                "district": pt.get("district", "Odisha"),
+                "peak_ohi": round(float(ohi), 2) if isinstance(ohi, (int, float)) and math.isfinite(ohi) else None,
+                "advisory_speed_kmh": hud_v,
+                "proactive_near_miss": bool(pt.get("proactive_near_miss", False)),
+                "is_seeded": bool(pt.get("is_seeded", False)),
+                "message": f"PRE-GLARE SHIELD ({round(dist_m)} m ahead): {pt.get('name', 'Dark Zone')} - ease to {hud_v} km/h.",
+            }
+
+    if best is not None:
+        return best
+    return {
+        "active": False,
+        "distance_m": None,
+        "radius_m": round(rad, 1),
+        "corridor_id": None,
+        "corridor_name": None,
+        "message": None,
+    }

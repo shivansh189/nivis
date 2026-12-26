@@ -709,6 +709,73 @@ class TestBackendHardeningHTTP(unittest.TestCase):
         r_str, _ = self._request("GET", "/api/ddhi/optimize?budget_inr=abc")
         self.assertEqual((r_low.status, r_str.status), (400, 400))
 
+    def test_circadian_envelope_and_geofence_api(self):
+        # 1. Circadian reaction-time envelope: 03:00 AM (+0.50s) stretches d_stop by ~10.8 m at 78 km/h
+        r_std, b_std = self._request(
+            "POST",
+            "/api/physics",
+            {"speed_kmh": 78, "glare_index": 0.5, "weather": "dry", "circadian_fatigue_mode": False},
+        )
+        r_3am, b_3am = self._request(
+            "POST",
+            "/api/physics",
+            {
+                "speed_kmh": 78,
+                "glare_index": 0.5,
+                "weather": "dry",
+                "circadian_fatigue_mode": True,
+                "local_hour": 3,
+                "session_drive_minutes": 0,
+            },
+        )
+        r_fat, b_fat = self._request(
+            "POST",
+            "/api/physics",
+            {
+                "speed_kmh": 78,
+                "glare_index": 0.5,
+                "weather": "dry",
+                "circadian_fatigue_mode": True,
+                "local_hour": 3,
+                "session_drive_minutes": 200,
+            },
+        )
+        self.assertEqual((r_std.status, r_3am.status, r_fat.status), (200, 200, 200))
+        d_std, d_3am, d_fat = json.loads(b_std), json.loads(b_3am), json.loads(b_fat)
+        self.assertEqual(d_std["circadian_delta_s"], 0.0)
+        self.assertEqual(d_std["circadian_status"], "NOMINAL")
+        self.assertEqual(d_3am["circadian_delta_s"], 0.5)
+        self.assertEqual(d_3am["circadian_status"], "CIRCADIAN_TROUGH_01_05")
+        self.assertAlmostEqual(d_3am["stopping_distance_m"] - d_std["stopping_distance_m"], 78 / 3.6 * 0.5, delta=0.3)
+        self.assertLess(d_3am["safe_speed_kmh"], d_std["safe_speed_kmh"])
+        self.assertEqual(d_fat["circadian_delta_s"], 0.7)
+        self.assertGreater(d_fat["stopping_distance_m"], d_3am["stopping_distance_m"])
+
+        # Invalid circadian inputs rejected cleanly with 400
+        r_bad_h, _ = self._request("POST", "/api/physics", {"speed_kmh": 60, "circadian_fatigue_mode": True, "local_hour": 25})
+        r_bad_b, _ = self._request("POST", "/api/physics", {"speed_kmh": 60, "circadian_fatigue_mode": True, "local_hour": True})
+        r_bad_m, _ = self._request("POST", "/api/physics", {"speed_kmh": 60, "session_drive_minutes": -5})
+        self.assertEqual((r_bad_h.status, r_bad_b.status, r_bad_m.status), (400, 400, 400))
+
+        # 2. Closed-loop 500 m Offline Blackspot Geofence API
+        # 322.5 m south of OD-NH16-KHD-01 (20.1825, 85.6168)
+        r_hit, b_hit = self._request("GET", "/api/sanjaya/geofence?lat=20.1796&lon=85.6168&radius_m=500")
+        r_miss, b_miss = self._request("GET", "/api/sanjaya/geofence?lat=28.6139&lon=77.2090&radius_m=500")
+        self.assertEqual((r_hit.status, r_miss.status), (200, 200))
+        d_hit, d_miss = json.loads(b_hit), json.loads(b_miss)
+        self.assertTrue(d_hit["active"])
+        self.assertEqual(d_hit["corridor_id"], "OD-NH16-KHD-01")
+        self.assertAlmostEqual(d_hit["distance_m"], 322.5, delta=5.0)
+        self.assertIn("PRE-GLARE SHIELD", d_hit["message"])
+        self.assertFalse(d_miss["active"])
+        self.assertIsNone(d_miss["corridor_id"])
+
+        # Invalid geofence params rejected cleanly with 400
+        r_no_lat, _ = self._request("GET", "/api/sanjaya/geofence?lon=85.6168")
+        r_bad_lat, _ = self._request("GET", "/api/sanjaya/geofence?lat=99&lon=85.6")
+        r_bad_rad, _ = self._request("GET", "/api/sanjaya/geofence?lat=20.18&lon=85.61&radius_m=10")
+        self.assertEqual((r_no_lat.status, r_bad_lat.status, r_bad_rad.status), (400, 400, 400))
+
 
 if __name__ == "__main__":
     unittest.main()

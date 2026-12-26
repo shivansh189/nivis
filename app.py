@@ -49,6 +49,7 @@ from engine.sanjaya_audit import (
     CONSENSUS_SINGLE_PASS,
     DEMO_FALLBACK_COORDS,
     evaluate_consensus_status,
+    find_nearest_blackspot,
     haversine_distance_m,
     is_exact_fallback_coords,
     is_qualifying_live_gps_observation,
@@ -1048,6 +1049,29 @@ class NivisHandler(SimpleHTTPRequestHandler):
                 cache_control="no-store",
             )
 
+        if path == "/api/sanjaya/geofence":
+            qs = parse_qs(parsed.query, keep_blank_values=True)
+            lat_q = _parse_optional_float(qs["lat"][0].strip()) if "lat" in qs else None
+            lon_q = _parse_optional_float(qs["lon"][0].strip()) if "lon" in qs else None
+            if lat_q is None or lon_q is None or not (-90.0 <= lat_q <= 90.0) or not (-180.0 <= lon_q <= 180.0):
+                return self._send_json(
+                    {"error": "Valid lat ([-90, 90]) and lon ([-180, 180]) query parameters are required"},
+                    status=400,
+                )
+            radius_m = 500.0
+            if "radius_m" in qs:
+                rad_q = _parse_optional_float(qs["radius_m"][0].strip())
+                if rad_q is None or not (50.0 <= rad_q <= 5000.0):
+                    return self._send_json(
+                        {"error": "radius_m must be a finite number between 50 and 5000 meters"},
+                        status=400,
+                    )
+                radius_m = rad_q
+            with STATE_LOCK:
+                snapshot = list(LIVE_LOGGED_EVENTS)
+            alert = find_nearest_blackspot(lat_q, lon_q, ODISHA_NIGHT_CORRIDORS + snapshot, radius_m=radius_m)
+            return self._send_json(alert, cache_control="no-store")
+
         if path == "/api/ddhi/optimize":
             qs = parse_qs(parsed.query, keep_blank_values=True)
             budget_inr = 500000
@@ -1193,8 +1217,21 @@ class NivisHandler(SimpleHTTPRequestHandler):
             gps_age_s, ok_ga = _num_or_default("gps_age_s", None)
             gps_accuracy_m, ok_acc = _num_or_default("gps_accuracy_m", None)
             road_roughness_index, ok_ri = _num_or_default("road_roughness_index", 0.0)
-            if not all((ok_s, ok_g, ok_rc, ok_gr, ok_cr, ok_pl, ok_ga, ok_acc, ok_ri)):
+            session_drive_minutes, ok_sdm = _num_or_default("session_drive_minutes", 0.0)
+            if not all((ok_s, ok_g, ok_rc, ok_gr, ok_cr, ok_pl, ok_ga, ok_acc, ok_ri, ok_sdm)):
                 return self._send_json({"error": "Invalid numeric parameter in /api/physics request"}, status=400)
+
+            raw_circ = data.get("circadian_fatigue_mode")
+            if raw_circ is not None and not isinstance(raw_circ, bool):
+                return self._send_json({"error": "circadian_fatigue_mode must be a boolean"}, status=400)
+            circadian_fatigue_mode = bool(raw_circ) if raw_circ is not None else False
+
+            raw_hour = data.get("local_hour")
+            local_hour = None
+            if raw_hour is not None:
+                if isinstance(raw_hour, bool) or not isinstance(raw_hour, int) or not (0 <= raw_hour <= 23):
+                    return self._send_json({"error": "local_hour must be an integer between 0 and 23"}, status=400)
+                local_hour = raw_hour
 
             # Domain range validation (reject negative speeds, negative GPS age/accuracy, out-of-range ratios)
             if speed_kmh is not None and not (0.0 <= speed_kmh <= 250.0):
@@ -1207,6 +1244,8 @@ class NivisHandler(SimpleHTTPRequestHandler):
                 return self._send_json({"error": "grade_fraction must be between -0.30 and 0.30"}, status=400)
             if not (0.0 <= road_roughness_index <= 1.0):
                 return self._send_json({"error": "road_roughness_index must be between 0.0 and 1.0"}, status=400)
+            if not (0.0 <= session_drive_minutes <= 1440.0):
+                return self._send_json({"error": "session_drive_minutes must be between 0 and 1440 minutes"}, status=400)
             if curve_radius_m is not None and not (0.0 < curve_radius_m <= 100000.0):
                 return self._send_json({"error": "curve_radius_m must be > 0 and <= 100000 m"}, status=400)
             if posted_limit is not None and not (5.0 <= posted_limit <= 200.0):
@@ -1251,6 +1290,9 @@ class NivisHandler(SimpleHTTPRequestHandler):
                 gps_age_s=gps_age_s,
                 gps_accuracy_m=gps_accuracy_m,
                 road_roughness_index=road_roughness_index,
+                circadian_fatigue_mode=circadian_fatigue_mode,
+                local_hour=local_hour,
+                session_drive_minutes=session_drive_minutes,
             )
             return self._send_json(res.to_dict())
 

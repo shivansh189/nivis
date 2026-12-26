@@ -2,6 +2,12 @@
 
 All notable releases of **NIVIS** (*Night Infrared Visibility & IRC Speed*) are documented here.
 
+## [v1.4.0] - 2026-12-26
+
+### Added
+- **Closed-Loop 500 m Offline Blackspot Geofence ("Pre-Glare Advance Shield", #3):** Links Tab 2's CoERS *Sanjaya* corridors (cached offline in `localStorage` with embedded Odisha fallbacks) directly into Tab 1's live instrument and fullscreen OLED Night Cockpit HUD via `findNearestBlackspotAlert` (JS) and `GET /api/sanjaya/geofence` (Python). Warns drivers 500 m ahead of documented high-OHI dark glare zones or proactive near-miss blackspots with a 30-second per-corridor cooldown, offline audio cue, and a built-in `Test Geofence (320 m)` calibration toggle.
+- **Human-Factors Circadian Night Reaction-Time Envelope (#4):** Zero-camera, zero-PII circadian alertness model (`compute_circadian_reaction_delta` / `computeCircadianReactionDelta`) scaling effective IRC reaction time $t_{r,\text{eff}}$ during the 00:00-05:59 AM biological trough (`+0.50 s` peak at 01:00-04:59 AM, `+0.25 s` at 00:00/05:00 AM, `+0.15 s` at 22:00-23:59) plus continuous-drive fatigue ramp after 120 minutes (capped at `+0.80 s`). Defaults to `Off` to preserve deterministic benchmark baselines, with `Auto (Device Local Clock)` and `Simulate 03:00 AM Trough (+0.50s)` modes in Tab 1 and optional `circadian_fatigue_mode` / `local_hour` / `session_drive_minutes` fields on `POST /api/physics`.
+
 ## [v1.3.0] - 2026-12-26
 
 ### Added

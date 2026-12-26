@@ -2,8 +2,10 @@ import {
   OnDeviceNivisProcessor,
   AlertHysteresisController,
   ImuRoughnessAndBrakeTracker,
+  OFFLINE_SANJAYA_BLACKSPOTS,
   classifyCompoundNearMiss,
   evaluateSpeedPhysics,
+  findNearestBlackspotAlert,
   drawSimulatedRuralFrame,
 } from "/js/nivis_engine.js";
 
@@ -21,6 +23,52 @@ const imuTracker = new ImuRoughnessAndBrakeTracker();
 let imuEnabled = false;
 let manualRoughnessIndex = 0.0;
 let lastNearMissToastMs = -99999;
+const sessionStartedAtMs = Date.now();
+let simulatedGeofenceCoords = null;
+const lastGeofenceAlertById = new Map();
+let activeGeofenceAlert = null;
+const CORRIDORS_CACHE_KEY = "nivis_corridors_cache";
+
+function loadOfflineGeofenceCorridors() {
+  if (Array.isArray(cachedCorridors) && cachedCorridors.length > 0) {
+    return cachedCorridors;
+  }
+  try {
+    if (typeof localStorage !== "undefined") {
+      const raw = localStorage.getItem(CORRIDORS_CACHE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      }
+    }
+  } catch {
+    // Fallback to embedded Odisha corridors
+  }
+  return OFFLINE_SANJAYA_BLACKSPOTS;
+}
+
+function saveOfflineGeofenceCorridors(list) {
+  if (!Array.isArray(list) || list.length === 0) return;
+  try {
+    if (typeof localStorage !== "undefined") {
+      const compact = list.slice(0, 120).map((c) => ({
+        id: c.id,
+        name: c.name,
+        district: c.district,
+        lat: c.lat,
+        lon: c.lon,
+        peak_ohi: c.peak_ohi,
+        measured_d_vis_m: c.measured_d_vis_m,
+        proactive_near_miss: Boolean(c.proactive_near_miss),
+        consensus_status: c.consensus_status,
+        is_seeded: Boolean(c.is_seeded),
+      }));
+      localStorage.setItem(CORRIDORS_CACHE_KEY, JSON.stringify(compact));
+    }
+  } catch {
+    // Ignore storage quota or private-mode errors
+  }
+}
 
 const srcCanvas = document.getElementById("sourceCanvas");
 const srcCtx = srcCanvas.getContext("2d", { willReadFrequently: true });
@@ -494,6 +542,9 @@ const roughnessSlider = document.getElementById("roughnessSlider");
 const roughnessLabel = document.getElementById("roughnessLabel");
 const btnImu = document.getElementById("btnImu");
 const btnTestBrake = document.getElementById("btnTestBrake");
+const circadianSelect = document.getElementById("circadianSelect");
+const btnTestGeofence = document.getElementById("btnTestGeofence");
+const geofenceBanner = document.getElementById("geofenceBanner");
 
 function updateRoughnessReadout(r) {
   const pct = Math.round(r * 100);
@@ -583,6 +634,30 @@ if (btnImu) {
 if (btnTestBrake) {
   btnTestBrake.addEventListener("click", () => {
     imuTracker.triggerSimulatedBrake(0.48, Date.now());
+    forcePhysicsRefresh = true;
+    if (!document.hidden) scheduleNextTick(0);
+  });
+}
+
+if (circadianSelect) {
+  circadianSelect.addEventListener("change", () => {
+    forcePhysicsRefresh = true;
+    if (!document.hidden) scheduleNextTick(0);
+  });
+}
+
+if (btnTestGeofence) {
+  btnTestGeofence.addEventListener("click", () => {
+    if (simulatedGeofenceCoords) {
+      simulatedGeofenceCoords = null;
+      btnTestGeofence.classList.remove("active-toggle");
+      btnTestGeofence.textContent = "Test Geofence (320 m)";
+    } else {
+      // 322.5 m south of OD-NH16-KHD-01 (NH-16 Khurda-Jatni Undivided Transition)
+      simulatedGeofenceCoords = { lat: 20.1796, lon: 85.6168 };
+      btnTestGeofence.classList.add("active-toggle");
+      btnTestGeofence.textContent = "Geofence Sim: ACTIVE";
+    }
     forcePhysicsRefresh = true;
     if (!document.hidden) scheduleNextTick(0);
   });
@@ -1514,7 +1589,12 @@ function renderSafetyReadouts({ out, physics, hystState, activeSpeedKmh, postedL
   } else {
     document.getElementById("kpiOhi").textContent = `${physics.ohi.toFixed(2)}x`;
     document.getElementById("kpiOhi").style.color = physics.ohi > 1.15 ? "#E05246" : physics.ohi > 0.95 ? "#D2C77A" : "#84B89B";
-    document.getElementById("kpiHystSub").textContent = hystState.warningActive ? "Alert State: LATCHED" : "Alert State: Clear (<0.95x)";
+    const circNote =
+      physics.circadianDeltaS > 0
+        ? ` · t_r ${physics.reactionTimeS.toFixed(2)}s (+${physics.circadianDeltaS.toFixed(2)}s circadian)`
+        : "";
+    document.getElementById("kpiHystSub").textContent =
+      (hystState.warningActive ? "Alert State: LATCHED" : "Alert State: Clear (<0.95x)") + circNote;
     document.getElementById("kpiVsafe").textContent = `${physics.hudAdvisoryKmh} km/h`;
     document.getElementById("kpiVsafe").style.color = physics.ohi > 1.15 ? "#F5D5D0" : physics.ohi > 0.95 ? "#E8DF9B" : "#E7E3D7";
     document.getElementById("kpiClampSub").textContent = physics.clampedByPosted
@@ -1553,9 +1633,12 @@ function renderSafetyReadouts({ out, physics, hystState, activeSpeedKmh, postedL
   document.getElementById("hudSpeed").textContent = `${activeSpeedKmh}`;
   document.getElementById("hudSafe").textContent =
     physics.hudAdvisoryKmh !== null ? `SAFE ADVISORY: ${physics.hudAdvisoryKmh} KM/H` : "SENSOR UNASSESSABLE";
-  document.getElementById("hudAlert").textContent = out.nivis.detected && physics.riskLevel !== "UNASSESSABLE"
-    ? `UNLIT HAZARD ~${out.nivis.distanceM} m AHEAD: BRAKE`
-    : physics.advisory;
+  document.getElementById("hudAlert").textContent =
+    out.nivis.detected && physics.riskLevel !== "UNASSESSABLE"
+      ? `UNLIT HAZARD ~${out.nivis.distanceM} m AHEAD: BRAKE`
+      : activeGeofenceAlert && activeGeofenceAlert.active
+        ? activeGeofenceAlert.message
+        : physics.advisory;
   document.getElementById("hudDvis").textContent = physics.dVis !== null ? `${physics.dVis} m` : "N/A";
   document.getElementById("hudDstop").textContent = physics.dStop !== null ? `${physics.dStop} m` : "N/A";
   document.getElementById("hudOhi").textContent = physics.ohi !== null ? `${physics.ohi.toFixed(2)}x` : "N/A";
@@ -1763,6 +1846,11 @@ function tick() {
     const effectiveUnassessable = videoUnassessableReason || out.unassessableReason;
     const activeRoughness = getEffectiveRoughnessIndex();
     const imuSnap = imuTracker.getState(Date.now());
+    const circMode = circadianSelect ? circadianSelect.value : "off";
+    const circadianFatigueMode = circMode !== "off";
+    const circadianHour = circMode === "sim_3am" ? 3 : circMode === "auto" ? new Date().getHours() : null;
+    const sessionDriveMinutes = circadianFatigueMode ? Math.max(0, (Date.now() - sessionStartedAtMs) / 60000) : 0;
+
     const physics = evaluateSpeedPhysics({
       speedKmh: activeSpeedKmh,
       glareIndex: out.glareIndex,
@@ -1778,7 +1866,42 @@ function tick() {
       gpsAgeS,
       gpsAccuracyM: gpsState.accuracyM,
       roadRoughnessIndex: activeRoughness,
+      circadianFatigueMode,
+      localHour: circadianHour,
+      sessionDriveMinutes,
     });
+
+    // Closed-Loop 500 m Offline Blackspot Geofence (Pre-Glare Advance Shield)
+    const geoLat = simulatedGeofenceCoords ? simulatedGeofenceCoords.lat : (useLiveGpsCheck ? gpsState.lat : null);
+    const geoLon = simulatedGeofenceCoords ? simulatedGeofenceCoords.lon : (useLiveGpsCheck ? gpsState.lon : null);
+    activeGeofenceAlert =
+      geoLat !== null && geoLon !== null
+        ? findNearestBlackspotAlert({
+            lat: geoLat,
+            lon: geoLon,
+            corridors: loadOfflineGeofenceCorridors(),
+            radiusM: 500.0,
+          })
+        : null;
+    if (geofenceBanner) {
+      if (activeGeofenceAlert && activeGeofenceAlert.active) {
+        const tag = activeGeofenceAlert.proactiveNearMiss ? "PROACTIVE NEAR-MISS ZONE" : "OFFLINE 500M GEOFENCE";
+        geofenceBanner.replaceChildren(
+          makeEl("span", activeGeofenceAlert.message),
+          makeEl("span", `${tag} · OHI ${activeGeofenceAlert.peakOhi ?? "--"}x`, "pill warn"),
+        );
+        geofenceBanner.hidden = false;
+        const cid = activeGeofenceAlert.corridorId || "zone";
+        const lastAlertAt = lastGeofenceAlertById.get(cid) || -99999;
+        if (Date.now() - lastAlertAt > 30000) {
+          lastGeofenceAlertById.set(cid, Date.now());
+          playOfflineCue("caution");
+          showToast(activeGeofenceAlert.message, "warn", { durationMs: 5000 });
+        }
+      } else {
+        geofenceBanner.hidden = true;
+      }
+    }
 
     const kpiPav = document.getElementById("kpiPavement");
     const kpiBrake = document.getElementById("kpiBrakeSub");
@@ -2305,6 +2428,7 @@ async function initOrRefreshMap() {
   }
   const corridors = Array.isArray(result.data?.corridors) ? result.data.corridors : [];
   cachedCorridors = corridors;
+  saveOfflineGeofenceCorridors(corridors);
 
   const mapDiv = document.getElementById("sanjayaMap");
   const offWrap = document.getElementById("offlineMapWrap");

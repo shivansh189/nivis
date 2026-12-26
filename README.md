@@ -131,11 +131,12 @@ Open `http://localhost:8000` in Android Chrome and tap **Add to Home Screen** fo
 | `GET` | `/api/benchmark` | Returns `results/synthetic_stress_test.json` with `ETag`/`304` and `gzip`/`br` compression |
 | `GET` | `/api/benchmark/real` | Returns `results/real_indian_benchmark.json` (157 IDD-AW Indian road frames) |
 | `GET` | `/api/corridors` | Returns seeded Odisha corridors plus live session logs (supports optional `?limit=&offset=`) |
+| `GET` | `/api/sanjaya/geofence` | Closed-loop 500 m offline/API Pre-Glare Advance Shield lookup (`?lat=&lon=&radius_m=`) |
 | `GET` | `/api/ddhi/optimize` | Nilsson-Elvik (n=4.1) + Wramborg VRU CoERS DDHI district budget knapsack optimizer (`?budget_inr=`) |
 | `GET` | `/api/sanjaya/geojson` | Returns CoERS *Sanjaya*-compatible GeoJSON `FeatureCollection` (including IMU roughness & near-miss tags) |
 | `GET` | `/api/sanjaya/download` | Downloads `nivis_odisha_sanjaya.geojson` |
 | `GET` | `/assets/benchmark_charts.png`, `/assets/nir_pod_schematic.svg`, `/assets/real_proof_frames/*` | Serves charts, schematic, and real IDD-AW proof PNGs with `ETag` caching |
-| `POST` | `/api/physics` | Computes IRC stopping distance (with IMU roughness friction derating), `OHI`, and clamped `V_advisory` |
+| `POST` | `/api/physics` | Computes IRC stopping distance (IMU roughness derating + optional circadian reaction envelope), `OHI`, and clamped `V_advisory` |
 | `POST` | `/api/sanjaya/log` | Logs consented event (rate-limited, deduplicated, consensus-tagged, proactive near-miss classified) |
 | `POST` | `/api/sanjaya/revoke` | Tombstones an `idempotency_key` (`409`) and purges/demotes its pass |
 | `POST` | `/api/telemetry/error` | Rate-limited, zero-PII client error counter & structured error logging (`202`) |
@@ -212,7 +213,7 @@ python -m unittest discover -s tests -v
 node tests/test_ui_lifecycle.js
 ```
 
-* Current suite: **17 tests** across `tests/test_backend_hardening.py` (13) and `tests/test_package_security.py` (4) covering security headers, rate limiting, `200 m / 60 s` spatial-temporal dedup, two-pass consensus/revocation demotion, PR #1-#3 regression checks, source ZIP path/symlink/untracked exclusions, and ISO BMFF MP4 + static `ffprobe` validation. *(On unprivileged Windows environments, 1 symlink test is skipped cleanly.)*
+* Current suite: **27 tests** across `tests/test_backend_hardening.py` (23) and `tests/test_package_security.py` (4) covering security headers, rate limiting, `200 m / 60 s` spatial-temporal dedup, two-pass consensus/revocation demotion, IMU roughness & compound near-miss tagging, Nilsson-Elvik DDHI budget optimization, circadian reaction-time scaling, 500 m blackspot geofencing, source ZIP path/symlink/untracked exclusions, and ISO BMFF MP4 + static `ffprobe` validation. *(On unprivileged Windows environments, 1 symlink test is skipped cleanly.)*
 * Compatible with `pytest` when `requirements-dev.txt` is installed (`python -m pytest -v`).
 
 ---

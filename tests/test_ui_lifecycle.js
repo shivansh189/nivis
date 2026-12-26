@@ -14,7 +14,7 @@ const appUiSrcRaw = readRepoFile("static/js/app_ui.js");
 const swSrc = readRepoFile("static/sw.js");
 const cssSrc = readRepoFile("static/css/styles.css");
 
-const EXPECTED_SW_CACHE = "nivis-v10-ddhi";
+const EXPECTED_SW_CACHE = "nivis-v11-geofence-circadian";
 
 // 0. Unsafe DOM sink scan
 for (const [name, src] of [

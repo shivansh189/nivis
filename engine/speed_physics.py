@@ -88,9 +88,54 @@ class SpeedSafetyState:
     effective_mu: float = 0.36              # Dynamic tire-road friction after vehicle & roughness derating
     iri_proxy_m_per_km: float = 1.5         # Indicative IMU roughness proxy (not Class-1 laser profilometer)
     pavement_condition: str = "SMOOTH"      # SMOOTH | PATCHED_RURAL | SEVERE_ROUGH
+    reaction_time_s: float = 2.0            # Effective perception-reaction time (IRC base + optional circadian envelope)
+    circadian_delta_s: float = 0.0          # Added night circadian / long-drive fatigue margin (s)
+    circadian_status: str = "NOMINAL"       # NOMINAL | LATE_NIGHT | CIRCADIAN_TROUGH_01_05
 
     def to_dict(self) -> dict:
         return asdict(self)
+
+
+def compute_circadian_reaction_delta(
+    circadian_fatigue_mode: bool = False,
+    local_hour: Optional[int] = None,
+    session_drive_minutes: float = 0.0,
+) -> tuple[float, str]:
+    """
+    Human-factors circadian trough (00:00-05:59 AM) and continuous night-drive fatigue
+    reaction-time envelope (Dinges; Dawson & Reid; NHTSA; RBG Labs driver-fatigue literature).
+    Zero face camera / zero PII: uses only local clock hour and session duration when enabled.
+    Returns: (delta_tr_seconds, circadian_status)
+    """
+    if not circadian_fatigue_mode:
+        return 0.0, "NOMINAL"
+
+    hour_delta = 0.0
+    status = "NOMINAL"
+    if isinstance(local_hour, int) and not isinstance(local_hour, bool) and 0 <= local_hour <= 23:
+        if 1 <= local_hour <= 4:
+            hour_delta = 0.50
+            status = "CIRCADIAN_TROUGH_01_05"
+        elif local_hour in (0, 5):
+            hour_delta = 0.25
+            status = "CIRCADIAN_TROUGH_01_05"
+        elif local_hour in (22, 23):
+            hour_delta = 0.15
+            status = "LATE_NIGHT"
+
+    mins = (
+        max(0.0, float(session_drive_minutes))
+        if isinstance(session_drive_minutes, (int, float))
+        and not isinstance(session_drive_minutes, bool)
+        and math.isfinite(session_drive_minutes)
+        else 0.0
+    )
+    session_delta = min(0.30, max(0.0, (mins - 120.0) / 400.0)) if mins > 120.0 else 0.0
+    if session_delta > 0.0 and status == "NOMINAL":
+        status = "LATE_NIGHT"
+
+    total_delta = round(min(0.80, hour_delta + session_delta), 2)
+    return total_delta, status
 
 
 def sanitize_roughness_index(road_roughness_index: Optional[float]) -> float:
@@ -168,15 +213,17 @@ def compute_stopping_distance_m(
     weather: WeatherMode = "dry",
     grade_fraction: float = 0.0,
     road_roughness_index: float = 0.0,
+    reaction_time_delta_s: float = 0.0,
 ) -> float:
     """
-    IRC stopping distance equation with dynamic pavement-roughness friction derating:
-      d_stop = v * t_r + v^2 / (2 * g * mu_eff)
+    IRC stopping distance equation with dynamic pavement-roughness friction derating
+    and optional circadian reaction-time envelope:
+      d_stop = v * (t_r + delta_tr) + v^2 / (2 * g * mu_eff)
     """
     v_ms = max(0.0, speed_kmh) / 3.6
     profile = VEHICLE_PROFILES.get(vehicle_class, VEHICLE_PROFILES["car"])
     mu_eff, _, _ = compute_effective_mu(vehicle_class, weather, grade_fraction, road_roughness_index)
-    t_r = profile["reaction_time_s"]
+    t_r = profile["reaction_time_s"] + max(0.0, min(0.80, float(reaction_time_delta_s)))
     return v_ms * t_r + (v_ms * v_ms) / (2.0 * GRAVITY * mu_eff)
 
 
@@ -186,12 +233,13 @@ def compute_visibility_speed_kmh(
     weather: WeatherMode = "dry",
     grade_fraction: float = 0.0,
     road_roughness_index: float = 0.0,
+    reaction_time_delta_s: float = 0.0,
 ) -> float:
     """Analytically solves d_stop(v) = D_vis for v >= 0."""
     profile = VEHICLE_PROFILES.get(vehicle_class, VEHICLE_PROFILES["car"])
     mu_eff, _, _ = compute_effective_mu(vehicle_class, weather, grade_fraction, road_roughness_index)
     a = GRAVITY * mu_eff
-    t_r = profile["reaction_time_s"]
+    t_r = profile["reaction_time_s"] + max(0.0, min(0.80, float(reaction_time_delta_s)))
     d = max(5.0, visible_distance_m)
 
     v_ms = a * (-t_r + math.sqrt(t_r * t_r + (2.0 * d) / a))
@@ -218,6 +266,7 @@ def compute_safe_speed_kmh(
     curve_radius_m: Optional[float] = None,
     posted_speed_limit_kmh: Optional[float] = None,
     road_roughness_index: float = 0.0,
+    reaction_time_delta_s: float = 0.0,
 ) -> tuple[float, float, Optional[float], bool]:
     """
     Computes V_advisory = min(V_visibility, V_curve, V_posted), ignoring None.
@@ -225,7 +274,7 @@ def compute_safe_speed_kmh(
     Returns: (v_advisory, v_visibility, v_curve, clamped_by_posted)
     """
     v_vis = compute_visibility_speed_kmh(
-        visible_distance_m, vehicle_class, weather, grade_fraction, road_roughness_index
+        visible_distance_m, vehicle_class, weather, grade_fraction, road_roughness_index, reaction_time_delta_s
     )
     v_curve = compute_curve_speed_kmh(curve_radius_m, weather, road_roughness_index)
     candidates = [v_vis]
@@ -311,6 +360,9 @@ def evaluate_speed_safety(
     gps_age_s: Optional[float] = None,
     gps_accuracy_m: Optional[float] = None,
     road_roughness_index: float = 0.0,
+    circadian_fatigue_mode: bool = False,
+    local_hour: Optional[int] = None,
+    session_drive_minutes: float = 0.0,
 ) -> SpeedSafetyState:
     r_idx = sanitize_roughness_index(road_roughness_index)
     mu_eff, iri_proxy, pavement_cond = compute_effective_mu(
@@ -318,6 +370,13 @@ def evaluate_speed_safety(
         grade_fraction if isinstance(grade_fraction, (int, float)) and not isinstance(grade_fraction, bool) and math.isfinite(grade_fraction) else 0.0,
         r_idx,
     )
+    circ_delta_s, circ_status = compute_circadian_reaction_delta(
+        circadian_fatigue_mode=circadian_fatigue_mode,
+        local_hour=local_hour,
+        session_drive_minutes=session_drive_minutes,
+    )
+    base_tr = VEHICLE_PROFILES.get(vehicle_class, VEHICLE_PROFILES["car"])["reaction_time_s"]
+    eff_tr = round(base_tr + circ_delta_s, 2)
     # Sanitize optional numeric bounds so non-finite or non-positive values never leak NaN/Inf
     if posted_speed_limit_kmh is not None and (
         not isinstance(posted_speed_limit_kmh, (int, float))
@@ -397,6 +456,9 @@ def evaluate_speed_safety(
             effective_mu=mu_eff,
             iri_proxy_m_per_km=iri_proxy,
             pavement_condition=pavement_cond,
+            reaction_time_s=eff_tr,
+            circadian_delta_s=circ_delta_s,
+            circadian_status=circ_status,
         )
 
     speed_kmh = float(speed_kmh)
@@ -410,7 +472,7 @@ def evaluate_speed_safety(
         lighting_regime=lighting_regime,
         oncoming_lamp_type=oncoming_lamp_type,
     )
-    d_stop = compute_stopping_distance_m(speed_kmh, vehicle_class, weather, grade_fraction, r_idx)
+    d_stop = compute_stopping_distance_m(speed_kmh, vehicle_class, weather, grade_fraction, r_idx, circ_delta_s)
     v_advisory, v_vis, v_curve, clamped_by_posted = compute_safe_speed_kmh(
         visible_distance_m=d_vis,
         vehicle_class=vehicle_class,
@@ -419,6 +481,7 @@ def evaluate_speed_safety(
         curve_radius_m=curve_radius_m,
         posted_speed_limit_kmh=posted_speed_limit_kmh,
         road_roughness_index=r_idx,
+        reaction_time_delta_s=circ_delta_s,
     )
     hud_speed = floor_to_5_kmh(v_advisory)
     ohi = round(d_stop / max(1.0, d_vis), 2)
@@ -469,6 +532,9 @@ def evaluate_speed_safety(
         effective_mu=mu_eff,
         iri_proxy_m_per_km=iri_proxy,
         pavement_condition=pavement_cond,
+        reaction_time_s=eff_tr,
+        circadian_delta_s=circ_delta_s,
+        circadian_status=circ_status,
     )
 
 
