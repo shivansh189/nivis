@@ -563,7 +563,7 @@ def build_docx(out_path: str, synth: dict, real: dict, arch_png: str) -> int:
             ["Offline Mobile PWA", "static/index.html, sw.js,\nstatic/js/app_ui.js, audio/", "480x270 on-device canvas loop, Horizon Y-offset slider (35-65%), live camera / MP4 upload, 4 synthesized offline WAV cues, pitch-black red Night Cockpit HUD, Leaflet + inline offline SVG Odisha corridor map."],
             ["Hardened HTTP Server", "app.py", "X-Content-Type-Options: nosniff, X-Frame-Options: DENY, tuned CSP, Host/Origin DNS-rebinding & CSRF defense, BoundedThreadingHTTPServer (503), _DeadlineReader (408), strict POST framing (400/413/415/501), per-IP rate limiting on POST /api/sanjaya/log (429 + Retry-After)."],
             ["Sanjaya Audit & Consensus", "engine/sanjaya_audit.py\nsample_data/nivis_odisha_sanjaya.geojson", "Strict provenance labels, affirmative gps_consent=true, 3-dp coarsening, idempotency_key dedup, revocation tombstones (409), 200 m / 60 s Haversine dedup, two-pass consensus (Single-Pass vs Confirmed Blackspot) with demotion on revoke."],
-            ["Verification & Packaging", "scripts/, tests/", "benchmark_failures.py, evaluate_real_video.py, generate_audio_cues.py, package_submission.py, and 13 passing automated unittest unit + HTTP integration tests."],
+            ["Verification & Packaging", "scripts/, tests/", "benchmark_failures.py, evaluate_real_video.py, generate_audio_cues.py, package_submission.py, 27 passing Python unit + HTTP integration tests, and zero-dependency JS lifecycle suite."],
         ],
         [1.45, 1.95, 3.90],
         font_size=7.4,
@@ -788,17 +788,17 @@ def build_docx(out_path: str, synth: dict, real: dict, arch_png: str) -> int:
     _docx_bullet(doc, "Eye Safety (IEC 62471 Class 1):", "Because 850 nm lies in the human retinal hazard band with no blink/aversion reflex, the exterior bumper emitter must use beam-divergence optics and strict power capping for Class 1 compliance.")
     _docx_bullet(doc, "Android USB-C UVC Reality:", "Desktop Chrome and Android 14+ Camera2-UVC devices expose external UVC cameras via getUserMedia; older budget Android Go phones require a lightweight native libuvc bridge.")
 
-    _docx_heading(doc, "Next-Phase Engineering Roadmap (6 Months)", space_before=10)
+    _docx_heading(doc, "Next-Phase Engineering Roadmap & Future Scope (6 Months)", space_before=10)
     _docx_table(
         doc,
-        ["Phase", "Planned Milestone", "Exit Criterion"],
+        ["Phase", "Planned Milestone (Future Scope)", "Exit Criterion"],
         [
-            ["Months 1-2", "Record continuous 15 FPS night/rain/dusk Indian highway clips with GPS speed traces; recalibrate daytime/glare & wiper thresholds.", "Measured glare precision/false-trigger rate on continuous night dashcam video."],
-            ["Months 2-4", "Assemble external IP65 bumper-mounted 850 nm Tier-2 prototype; verify IEC 62471 Class 1 beam safety and Android libuvc bridge.", "Field-measured range on dark textiles, tires, and oncoming LED vs Halogen."],
-            ["Months 4-6", "Coordinate 90-day pilot discussions with fleet/state road-safety stakeholders and align GeoJSON schema with CoERS Sanjaya.", "Reduction in night km driven above OHI > 1.15 on consented pilot logs."],
+            ["Months 1-2", "Record continuous 30 FPS night/rain/dusk Indian highway clips with GPS speed traces; recalibrate daytime/glare & wiper thresholds.", "Measured glare precision/false-trigger rate on continuous night dashcam video."],
+            ["Months 2-4", "Assemble external IP65 bumper-mounted 850 nm Tier-2 prototype (IEC 62471 Class 1) + Android libuvc bridge; validate Future-Scope Oncoming Headlight Optical-Looming (tau = s / s_dot) & Single-Lamp Ambiguity module on 30 FPS night video (strictly held back from live overtaking alerts until calibrated against bloom merge and camera shake).", "Field-measured NIR range (35-55 m) and calibrated tau closing-time error bounds."],
+            ["Months 4-6", "Coordinate 90-day pilot discussions with fleet/state road-safety stakeholders and align GeoJSON + DDHI budget outputs with CoERS Sanjaya.", "Reduction in night km driven above OHI > 1.15 on consented pilot logs."],
         ],
-        [1.10, 3.85, 2.35],
-        font_size=7.6,
+        [1.05, 4.10, 2.15],
+        font_size=7.4,
     )
 
     # ---------------- PAGE 6: FEASIBILITY, TEAM & ATTRIBUTION ----------------
@@ -1039,7 +1039,7 @@ def build_pptx(out_path: str, synth: dict, real: dict, arch_png: str, spec_png: 
     cards = [
         ("70.8% Rural", "India rural fatality share (MoRTH 2024);\nOdisha severity: 50.7 deaths / 100 crashes", RED),
         ("INR 0 PoC", "Tier-1 Airplane-Mode Offline PWA today\n(+INR 1,500 Tier-2 850 nm optical roadmap)", AMBER),
-        ("157 Frames", "Honest IDD-AW real Indian benchmark\n+ hardened API + 13 passing tests", GREEN),
+        ("157 Frames", "Honest IDD-AW real Indian benchmark\n+ hardened API + 27 passing tests", GREEN),
     ]
     for i, (big, sub, col) in enumerate(cards):
         cx = 0.70 + i * 4.06
@@ -1115,7 +1115,7 @@ def build_pptx(out_path: str, synth: dict, real: dict, arch_png: str, spec_png: 
         ("Consensus & Demotion:", "200 m / 60 s dedup + Single-Pass default; Confirmed Blackspot only on >=2 separated live-GPS passes; revoking demotes cleanly."),
     ], size=10.8, space_after=9)
     _ppt_rect(s4, 7.08, 5.60, 5.45, 0.80, fill_rgb=PptRGB(0x06, 0x29, 0x1E), line_rgb=GREEN, line_pt=1.1)
-    _ppt_text(s4, 7.25, 5.75, 5.10, 0.50, "Automated Suite: python -m unittest discover -s tests -v\n13 / 13 Tests PASS (unit + live HTTP security & consensus checks)", size=10.5, color=GREEN, bold=True, align=PP_ALIGN.CENTER, valign=MSO_ANCHOR.MIDDLE)
+    _ppt_text(s4, 7.25, 5.75, 5.10, 0.50, "Automated Suite: python -m unittest discover -s tests -v\n27 / 27 Python Tests + JS Lifecycle Suite PASS", size=10.5, color=GREEN, bold=True, align=PP_ALIGN.CENTER, valign=MSO_ANCHOR.MIDDLE)
 
     # ---------- SLIDE 5: SYNTHETIC STRESS TEST ----------
     s5 = prs.slides.add_slide(blank)
@@ -1260,13 +1260,13 @@ def build_pptx(out_path: str, synth: dict, real: dict, arch_png: str, spec_png: 
     _ppt_header(s9, "8. Team & Roadmap", "Indicative Pilot Economics, Verified Team & Open Attribution", 9)
 
     _ppt_rect(s9, 0.55, 1.40, 3.90, 5.28, fill_rgb=PANEL_BG, line_rgb=CYAN, line_pt=1.2)
-    _ppt_text(s9, 0.78, 1.60, 3.44, 0.35, "Next Steps & Pilot Estimate", size=14, color=CYAN, bold=True)
+    _ppt_text(s9, 0.78, 1.60, 3.44, 0.35, "Future Scope & Pilot Estimate", size=14, color=CYAN, bold=True)
     _ppt_bullets(s9, 0.78, 2.04, 3.44, 4.40, [
-        ("Continuous Video Testing:", "Record 15 FPS Indian night/rain dashcam .mp4 with GPS speed; recalibrate daylight & glare detectors."),
-        ("Hardware Safety:", "Build exterior IP65 850 nm emitter & verify IEC 62471 Class 1 + Android libuvc bridge."),
-        ("Indicative 50-Vehicle Pilot:", "30 Tier-1 clips (INR 4,500) + 20 Tier-2 pods (INR 30,000) + hosting (INR 2,000) = ~INR 36,500 (planning estimate)."),
-        ("Target Stakeholders:", "OSRTC overnight buses, NHAI route patrols, State PWD, CoERS Sanjaya."),
-    ], size=10.3, space_after=10)
+        ("Continuous 30 FPS Calibration:", "Record Indian night/rain dashcam .mp4 with GPS speed; recalibrate daylight & glare detectors."),
+        ("Optical Looming (Future Scope):", "Oncoming headlight tau = s / s_dot closing-time & single-lamp ambiguity (held back until 30 FPS calibration against bloom & shake)."),
+        ("Tier-2 Hardware Safety:", "Build exterior IP65 850 nm emitter & verify IEC 62471 Class 1 + Android libuvc bridge."),
+        ("50-Vehicle Pilot (~INR 36.5k):", "30 Tier-1 clips (INR 4.5k) + 20 Tier-2 pods (INR 30k) + hosting (INR 2k) for OSRTC / NHAI / CoERS Sanjaya."),
+    ], size=9.8, space_after=9)
 
     _ppt_rect(s9, 4.71, 1.40, 3.90, 5.28, fill_rgb=PANEL_BG, line_rgb=AMBER, line_pt=1.2)
     _ppt_text(s9, 4.94, 1.60, 3.44, 0.35, "Verified Contributors", size=14, color=AMBER, bold=True)

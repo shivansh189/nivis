@@ -292,6 +292,13 @@ Tier-1 runs today at **INR 0** (+INR 150 windshield clip). Full Tier-2 specs, mo
 
 ---
 
+## Future Scope (Phase-2 Field Validation)
+
+* **Oncoming Headlight Optical-Looming ($\tau = s / \dot{s}$) & Single-Lamp Ambiguity:** Using the oncoming headlight blobs already segmented in `engine/vision_physics.py`, tracking the angular separation $s(t)$ between paired oncoming headlamps yields time-to-pass $\tau = s / \dot{s}$ from projective geometry (Lee, 1976) without neural networks or known vehicle width, while flagging single-lamp blobs as ambiguous (two-wheeler vs. one-eyed truck). **Intentionally held in Future Scope (not shipped as a live overtaking alert):** glare bloom can merge paired lamps and dashboard shake amplifies $\dot{s}$ noise, so this module requires calibration on continuous 30 FPS Indian night highway video before deployment.
+* **Tier-2 External `850 nm` NIR Pod + Android `libuvc` Bridge:** Field validation of bumper/grille-mounted IP65 illuminators under IEC 62471 Class 1 divergence limits across budget Android Go devices.
+
+---
+
 ## Demo and Pitch Links
 
 * **Demo Video (<=2 min):** Pending public link
