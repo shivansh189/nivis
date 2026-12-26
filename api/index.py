@@ -35,7 +35,6 @@ from engine.sanjaya_audit import (
     build_sanjaya_geojson,
     build_session_provenance,
     CONSENSUS_CONFIRMED,
-    CONSENSUS_SINGLE_PASS,
     DEMO_FALLBACK_COORDS,
     find_nearest_blackspot,
     is_exact_fallback_coords,
@@ -295,12 +294,12 @@ def _handle_get(environ, start_response, req_id, t0, path: str, qs: dict):
 
     if path == "/api/sanjaya/geojson":
         with nivis_app.STATE_LOCK:
-            snapshot = list(nivis_app.LIVE_LOGGED_EVENTS)
+            snapshot = [dict(event) for event in nivis_app.LIVE_LOGGED_EVENTS]
         return _json_resp(environ, start_response, req_id, t0, build_sanjaya_geojson(snapshot), cache_control="no-store")
 
     if path == "/api/sanjaya/download":
         with nivis_app.STATE_LOCK:
-            snapshot = list(nivis_app.LIVE_LOGGED_EVENTS)
+            snapshot = [dict(event) for event in nivis_app.LIVE_LOGGED_EVENTS]
         raw = json.dumps(build_sanjaya_geojson(snapshot), indent=2).encode("utf-8")
         return _respond(
             environ,
@@ -330,7 +329,7 @@ def _handle_get(environ, start_response, req_id, t0, path: str, qs: dict):
             if limit < 1 or limit > nivis_app.MAX_PAGE_LIMIT:
                 return _json_resp(environ, start_response, req_id, t0, {"error": f"limit must be between 1 and {nivis_app.MAX_PAGE_LIMIT}"}, status=400)
         with nivis_app.STATE_LOCK:
-            snapshot = list(nivis_app.LIVE_LOGGED_EVENTS)
+            snapshot = [dict(event) for event in nivis_app.LIVE_LOGGED_EVENTS]
         all_c = ODISHA_NIGHT_CORRIDORS + snapshot
         total = len(all_c)
         sliced = all_c[offset:] if limit is None else all_c[offset : offset + limit]
@@ -363,7 +362,7 @@ def _handle_get(environ, start_response, req_id, t0, path: str, qs: dict):
                 return _json_resp(environ, start_response, req_id, t0, {"error": "radius_m must be a finite number between 50 and 5000 meters"}, status=400)
             radius_m = rad_q
         with nivis_app.STATE_LOCK:
-            snapshot = list(nivis_app.LIVE_LOGGED_EVENTS)
+            snapshot = [dict(event) for event in nivis_app.LIVE_LOGGED_EVENTS]
         alert = find_nearest_blackspot(lat_q, lon_q, ODISHA_NIGHT_CORRIDORS + snapshot, radius_m=radius_m)
         return _json_resp(environ, start_response, req_id, t0, alert, cache_control="no-store")
 
@@ -377,7 +376,7 @@ def _handle_get(environ, start_response, req_id, t0, path: str, qs: dict):
             if budget_inr < 50000 or budget_inr > 50000000:
                 return _json_resp(environ, start_response, req_id, t0, {"error": "budget_inr must be between 50000 and 50000000 INR"}, status=400)
         with nivis_app.STATE_LOCK:
-            snapshot = list(nivis_app.LIVE_LOGGED_EVENTS)
+            snapshot = [dict(event) for event in nivis_app.LIVE_LOGGED_EVENTS]
         return _json_resp(environ, start_response, req_id, t0, optimize_ddhi_budget(ODISHA_NIGHT_CORRIDORS + snapshot, budget_inr=budget_inr), cache_control="no-store")
 
     if path == "/assets/benchmark_charts.png":
@@ -608,6 +607,7 @@ def _handle_post(environ, start_response, req_id, t0, path: str):
         is_live = is_qualifying_live_gps_observation(prov["record_type"], prov["coordinate_source"], gps_consent)
         now_mono, now_utc = time.monotonic(), datetime.now(timezone.utc).isoformat()
         pass_rec = {
+            "lat": lat, "lon": lon,
             "idempotency_key": idem,
             "mono_s": now_mono,
             "utc": now_utc,
@@ -650,42 +650,14 @@ def _handle_post(environ, start_response, req_id, t0, path: str):
                     return _json_resp(environ, start_response, req_id, t0, {"status": st, "duplicate": False, "event": dict(ex_ev), "total_live_logs": len(nivis_app.LIVE_LOGGED_EVENTS)})
 
             nivis_app.LIVE_EVENT_SEQ += 1
-            rec_fix = (
-                "Proactive Near-Miss: resurface rough patch + anti-glare screen + solar studs"
-                if near_miss_type == "COMPOUND_NEAR_MISS_GLARE_ROUGH_BRAKE"
-                else ("Proactive Near-Miss: anti-glare screen + rumble strips + reflective chevrons" if proactive_nm else "Audit for anti-glare screen / retroreflective studs / night speed limit")
-            )
             ev = {
                 "id": f"LIVE-LOG-{nivis_app.LIVE_EVENT_SEQ:02d}",
-                "name": pass_rec["name"],
                 "road_type": prov["road_type"],
-                "district": pass_rec["district"],
-                "lat": lat, "lon": lon,
-                "avg_night_speed_kmh": pass_rec["speed_kmh"],
-                "measured_d_vis_m": pass_rec["d_vis_m"],
-                "peak_ohi": pass_rec["ohi"],
-                "glare_events_per_night": 1,
-                "dominant_hazard": pass_rec["hazard"],
-                "recommended_fix": rec_fix,
-                "est_fix_cost_inr": 115000 if near_miss_type == "COMPOUND_NEAR_MISS_GLARE_ROUGH_BRAKE" else 85000,
-                "severity": "CRITICAL" if (proactive_nm and ohi_val is not None and ohi_val >= 1.5) else nivis_app._severity_from_ohi(ohi_val),
                 "record_type": prov["record_type"],
                 "is_seeded": prov["is_seeded"],
                 "input_mode": prov["input_mode"],
                 "coordinate_source": prov["coordinate_source"],
                 "coordinate_precision": prec,
-                "visibility_basis": prov["visibility_basis"],
-                "gps_accuracy_m": pass_rec["gps_accuracy_m"],
-                "pavement_roughness_index": pass_rec["pavement_roughness_index"],
-                "iri_proxy_m_per_km": pass_rec["iri_proxy_m_per_km"],
-                "harsh_brake_g": pass_rec["harsh_brake_g"],
-                "near_miss_type": pass_rec["near_miss_type"],
-                "proactive_near_miss": pass_rec["proactive_near_miss"],
-                "consensus_status": CONSENSUS_SINGLE_PASS,
-                "pass_count": 1,
-                "confirmation_basis": "single_observation",
-                "first_observed_utc": now_utc,
-                "last_observed_utc": now_utc,
                 "data_source": prov["data_source"],
             }
             nivis_app._record_live_event_locked(ev, pass_rec)

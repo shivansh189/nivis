@@ -33,7 +33,7 @@ const WEATHER_VIS_ATTEN = {
 };
 
 export function floorTo5Kmh(v) {
-  return Math.max(15, Math.floor(v / 5.0) * 5);
+  return Math.max(0, Math.floor(v / 5.0) * 5);
 }
 
 export function sanitizeRoughnessIndex(r) {
@@ -114,7 +114,7 @@ export function haversineDistanceM(lat1, lon1, lat2, lon2) {
   return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(Math.max(0, 1 - a)));
 }
 
-export function findNearestBlackspotAlert({ lat, lon, corridors = OFFLINE_SANJAYA_BLACKSPOTS, radiusM = 500.0 }) {
+export function findNearestBlackspotAlert({ lat, lon, corridors = OFFLINE_SANJAYA_BLACKSPOTS, radiusM = 500.0, maxSpeedKmh = 80 }) {
   if (!Number.isFinite(lat) || !Number.isFinite(lon) || !Array.isArray(corridors)) {
     return { active: false, distanceM: null, corridorId: null, corridorName: null, message: null };
   }
@@ -136,7 +136,7 @@ export function findNearestBlackspotAlert({ lat, lon, corridors = OFFLINE_SANJAY
       const mu = 0.36;
       const a = GRAVITY * mu;
       const tr = 2.0;
-      const vSafe = Math.min(80, Math.max(15, +(a * (-tr + Math.sqrt(tr * tr + (2 * dVis) / a)) * 3.6).toFixed(1)));
+      const vSafe = Math.min(maxSpeedKmh, 80, a * (-tr + Math.sqrt(tr * tr + (2 * dVis) / a)) * 3.6);
       const hudV = floorTo5Kmh(vSafe);
       best = {
         active: true,
@@ -282,9 +282,11 @@ export function evaluateSpeedPhysics({
   // 1. Fail-Safe UNASSESSABLE Gate
   let unassessableReason = cameraUnassessableReason || null;
   if (!unassessableReason && liveGpsMode) {
-    if (speedKmh === null || speedKmh === undefined || Number.isNaN(speedKmh)) {
+    if (!Number.isFinite(speedKmh) || speedKmh < 0) {
       unassessableReason = "GPS speed signal missing";
-    } else if (gpsAgeS !== null && gpsAgeS > 3.0) {
+    } else if (!Number.isFinite(gpsAgeS) || gpsAgeS < 0 || !Number.isFinite(gpsAccuracyM) || gpsAccuracyM < 0) {
+      unassessableReason = "GPS timing or accuracy unavailable";
+    } else if (gpsAgeS > 3.0) {
       unassessableReason = `GPS speed stale (${gpsAgeS.toFixed(1)}s > 3.0s)`;
     } else if (gpsAccuracyM !== null && gpsAccuracyM > 25.0) {
       unassessableReason = `GPS accuracy poor (${gpsAccuracyM.toFixed(0)}m > 25m)`;
@@ -344,24 +346,24 @@ export function evaluateSpeedPhysics({
   const dStop = vMs * effTr + (vMs * vMs) / (2.0 * GRAVITY * muEff);
   const a = GRAVITY * muEff;
   const vVisMs = a * (-effTr + Math.sqrt(effTr * effTr + (2.0 * dVis) / a));
-  const vVisKmh = Math.min(100, Math.max(15, +(vVisMs * 3.6).toFixed(1)));
+  const vVisKmh = Math.floor(Math.min(100, vVisMs * 3.6) * 10) / 10;
 
   let vCurveKmh = null;
-  if (curveRadiusM && curveRadiusM > 10) {
+  if (Number.isFinite(curveRadiusM) && curveRadiusM > 0) {
     const fLat = (weather === "dry" ? 0.15 : 0.11) * Math.max(0.75, 1.0 - 0.25 * roughnessIndex);
-    vCurveKmh = Math.min(100, Math.max(15, +Math.sqrt(127 * curveRadiusM * (0.05 + fLat)).toFixed(1)));
+    vCurveKmh = Math.floor(Math.min(100, Math.sqrt(127 * curveRadiusM * (0.05 + fLat))) * 10) / 10;
   }
 
   // P0.1: V_advisory = min(V_visibility, V_curve, V_posted)
   const candidates = [vVisKmh];
   if (vCurveKmh !== null) candidates.push(vCurveKmh);
   if (postedSpeedLimitKmh !== null && postedSpeedLimitKmh > 0) candidates.push(postedSpeedLimitKmh);
-  const vSafeKmh = +Math.min(...candidates).toFixed(1);
+  const vSafeKmh = Math.floor(Math.min(...candidates) * 10) / 10;
   const hudAdvisoryKmh = floorTo5Kmh(vSafeKmh);
   const clampedByPosted = Boolean(
     postedSpeedLimitKmh !== null &&
     postedSpeedLimitKmh > 0 &&
-    vSafeKmh <= postedSpeedLimitKmh &&
+    (vCurveKmh === null || postedSpeedLimitKmh <= vCurveKmh) &&
     vVisKmh > postedSpeedLimitKmh
   );
 
@@ -382,9 +384,12 @@ export function evaluateSpeedPhysics({
   } else if (ohi > 1.15) {
     riskLevel = "BLIND_OVERSPEED";
     advisory = `OUTDRIVING VISIBILITY BY ${blindGapM.toFixed(0)} m: slow to ${hudAdvisoryKmh} km/h.`;
+  } else if (vCurveKmh !== null && speedKmh > vCurveKmh && vCurveKmh === vSafeKmh) {
+    riskLevel = "CAUTION";
+    advisory = `Curve speed exceeded. Advisory ${hudAdvisoryKmh} km/h.`;
   } else if (exceedsPosted) {
     riskLevel = "CAUTION";
-    advisory = `Visibility unobstructed (OHI ${ohi.toFixed(2)}x), clamped to posted limit: ${hudAdvisoryKmh} km/h.`;
+    advisory = `Posted limit exceeded. Advisory ${hudAdvisoryKmh} km/h.`;
   } else if (ohi > 0.95) {
     riskLevel = "CAUTION";
     advisory = `Tight stopping margin: ease to ${hudAdvisoryKmh} km/h.`;

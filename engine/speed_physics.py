@@ -203,8 +203,8 @@ def classify_compound_near_miss(
 
 
 def floor_to_5_kmh(speed_kmh: float) -> int:
-    """Conservative driver HUD/voice speed rounding: floor to nearest 5 km/h (minimum 15 km/h)."""
-    return max(15, int(math.floor(speed_kmh / 5.0) * 5))
+    """Round down without raising a low advisory to a minimum speed."""
+    return max(0, math.floor(speed_kmh / 5.0) * 5)
 
 
 def compute_stopping_distance_m(
@@ -240,10 +240,10 @@ def compute_visibility_speed_kmh(
     mu_eff, _, _ = compute_effective_mu(vehicle_class, weather, grade_fraction, road_roughness_index)
     a = GRAVITY * mu_eff
     t_r = profile["reaction_time_s"] + max(0.0, min(0.80, float(reaction_time_delta_s)))
-    d = max(5.0, visible_distance_m)
+    d = max(0.0, visible_distance_m)
 
     v_ms = a * (-t_r + math.sqrt(t_r * t_r + (2.0 * d) / a))
-    return round(min(100.0, max(15.0, v_ms * 3.6)), 1)
+    return math.floor(min(100.0, v_ms * 3.6) * 10) / 10
 
 
 def compute_curve_speed_kmh(
@@ -251,11 +251,12 @@ def compute_curve_speed_kmh(
     weather: WeatherMode = "dry",
     road_roughness_index: float = 0.0,
 ) -> Optional[float]:
-    if curve_radius_m is None or curve_radius_m <= 10.0:
+    if curve_radius_m is None or curve_radius_m <= 0.0:
         return None
     r = sanitize_roughness_index(road_roughness_index)
     f_lat = (0.15 if weather == "dry" else 0.11) * max(0.75, 1.0 - 0.25 * r)
-    return round(min(100.0, max(15.0, math.sqrt(127.0 * curve_radius_m * (0.05 + f_lat)))), 1)
+    limit = math.sqrt(127.0 * curve_radius_m * (0.05 + f_lat))
+    return math.floor(min(100.0, limit) * 10) / 10
 
 
 def compute_safe_speed_kmh(
@@ -283,11 +284,11 @@ def compute_safe_speed_kmh(
     if posted_speed_limit_kmh is not None and posted_speed_limit_kmh > 0:
         candidates.append(float(posted_speed_limit_kmh))
 
-    v_advisory = round(min(candidates), 1)
+    v_advisory = math.floor(min(candidates) * 10) / 10
     clamped_by_posted = bool(
         posted_speed_limit_kmh is not None
         and posted_speed_limit_kmh > 0
-        and v_advisory == round(float(posted_speed_limit_kmh), 1)
+        and (v_curve is None or posted_speed_limit_kmh <= v_curve)
         and v_vis > posted_speed_limit_kmh
     )
     return v_advisory, v_vis, v_curve, clamped_by_posted
@@ -413,7 +414,7 @@ def evaluate_speed_safety(
         unassessable_reason = f"Invalid negative speed ({float(speed_kmh):.1f} km/h)"
 
     if unassessable_reason is None and live_gps_mode:
-        if gps_age_s is not None and (
+        if (
             not isinstance(gps_age_s, (int, float))
             or isinstance(gps_age_s, bool)
             or not math.isfinite(gps_age_s)
@@ -421,7 +422,7 @@ def evaluate_speed_safety(
             or gps_age_s > 3.0
         ):
             unassessable_reason = "GPS speed age invalid/stale"
-        elif gps_accuracy_m is not None and (
+        elif (
             not isinstance(gps_accuracy_m, (int, float))
             or isinstance(gps_accuracy_m, bool)
             or not math.isfinite(gps_accuracy_m)
@@ -494,9 +495,12 @@ def evaluate_speed_safety(
     elif ohi > 1.15:
         risk_level = "BLIND_OVERSPEED"
         msg = f"Outdriving visibility by {blind_gap:.0f} m: slow to {hud_speed} km/h."
+    elif v_curve is not None and speed_kmh > v_curve and v_curve == v_advisory:
+        risk_level = "CAUTION"
+        msg = f"Curve speed exceeded. Advisory {hud_speed} km/h."
     elif exceeds_posted:
         risk_level = "CAUTION"
-        msg = f"Visibility unobstructed (OHI {ohi:.2f}x), clamped to posted limit: {hud_speed} km/h."
+        msg = f"Posted limit exceeded. Advisory {hud_speed} km/h."
     elif ohi > 0.95:
         risk_level = "CAUTION"
         msg = f"Tight stopping margin: ease to {hud_speed} km/h."

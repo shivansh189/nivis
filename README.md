@@ -118,6 +118,8 @@ python -m pip install -r requirements-dev.txt
 ```bash
 python app.py
 ```
+Live camera mode uses Tier 1 and requires a GPS speed with a fix at most 3 seconds old and accuracy within 25 m. Choose the posted limit manually in camera mode. The scenario default does not identify the actual road limit. Only live GPS observations with a positive speed, visibility, adequate accuracy and OHI above 1.15 count toward blackspot confirmation. Records and revocations are held in process memory and are not shared between server instances.
+
 Open `http://localhost:8000`. For live camera testing on Android without self-signed HTTPS:
 ```bash
 adb reverse tcp:8000 tcp:8000
@@ -147,6 +149,7 @@ Open `http://localhost:8000` in Android Chrome and tap **Add to Home Screen** fo
 # Controlled synthetic physics stress-test + fail-safe checks
 python scripts/benchmark_failures.py
 
+# Single-clip results go to results/real_clip_report.json. The IDD-AW benchmark stays intact.
 # Real footage or frame-directory evaluation (also supports --speed-csv, --vehicle, --weather, --tier, --horizon, --out-dir, --out-report)
 python scripts/evaluate_real_video.py --input path/to/frames_or_clip.mp4 --speed 72 --posted-limit 80
 
@@ -214,7 +217,7 @@ python -m unittest discover -s tests -v
 node tests/test_ui_lifecycle.js
 ```
 
-* Current suite: **28 tests** across `tests/test_backend_hardening.py` (24) and `tests/test_package_security.py` (4) covering security headers, rate limiting, `200 m / 60 s` spatial-temporal dedup, two-pass consensus/revocation demotion, IMU roughness & compound near-miss tagging, Nilsson-Elvik DDHI budget optimization, circadian reaction-time scaling, 500 m blackspot geofencing, experimental optical-looming diagnostic guards, source ZIP path/symlink/untracked exclusions, and ISO BMFF MP4 + static `ffprobe` validation. *(On unprivileged Windows environments, 1 symlink test is skipped cleanly.)*
+* Current suite: **30 tests** across `tests/test_backend_hardening.py` (26) and `tests/test_package_security.py` (4) covering security headers, rate limiting, `200 m / 60 s` spatial-temporal dedup, two-pass consensus/revocation demotion, IMU roughness & compound near-miss tagging, Nilsson-Elvik DDHI budget optimization, circadian reaction-time scaling, 500 m blackspot geofencing, experimental optical-looming diagnostic guards, source ZIP path/symlink/untracked exclusions, and ISO BMFF MP4 + static `ffprobe` validation. *(On unprivileged Windows environments, 1 symlink test is skipped cleanly.)*
 * Compatible with `pytest` when `requirements-dev.txt` is installed (`python -m pytest -v`).
 
 ---
@@ -237,7 +240,7 @@ Generated via `python scripts/benchmark_failures.py` across 6 deterministic cond
 | **3. Pitch-Black + Parked Tractor** *(75 / 80, Heavy Bus)* | **0.0 m** *(0.0% / 0 FP)* | **28.0 m** *(20.0% / 0 FP)* | **82.0 m** *(100.0% / 0 FP)* | **2.01x -> 47.9 km/h (HUD 45)** |
 | **4. Heavy Rain + Wipers + Glare** *(70 / 80, Rain)* | 82.0 m *(81.0% / **10 FP**)* | **73.0 m** *(85.7% / **0 FP**, 3/3 wipers)* | **80.5 m** *(97.6% / **0 FP**)* | **4.19x -> 28.4 km/h (HUD 25)** |
 | **5. Halogen Truck (IR) + Bumps** *(76 / 80, Heavy Bus)* | 64.0 m *(2.2% / 0 FP)* | **80.5 m** *(97.8% / 0 FP)* | **82.0 m** *(100.0% / 0 FP)* | **2.12x -> 47.0 km/h (HUD 45)** |
-| **6. Daytime Rural Village** *(75 / **40 Posted**)* | 47.5 m *(2.2% / 0 FP)* | **40.0 m** *(37.8% / 0 FP)* | **40.0 m** *(37.8% / 0 FP)* | **0.74x -> 40.0 km/h (HUD 40, CLAMPED; V_vis 90.6)** |
+| **6. Daytime Rural Village** *(75 / **40 Posted**)* | 47.5 m *(2.2% / 0 FP)* | **40.0 m** *(37.8% / 0 FP)* | **40.0 m** *(37.8% / 0 FP)* | **0.74x -> 40.0 km/h (HUD 40, CLAMPED; V_vis 90.5)** |
 
 * **Fail-Safe & Dynamics Checks (All PASS):** Occluded lens (`std=0.00 < 3.0`), severe blur (`Laplacian var=0.14 < 6.0`), stale GPS (`>3.0 s`), and poor GPS (`>25 m`) all trigger `UNASSESSABLE`; glare attack/1.0 s decay `0.65 -> 0.436`; OHI hysteresis & 8 s cooldown `True`.
 

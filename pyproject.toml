@@ -54,4 +54,14 @@ Issues = "https://github.com/shivansh189/nivis/issues"
 
 [tool.setuptools]
 py-modules = ["app"]
-packages = ["engine", "scripts"]
+packages = ["engine", "scripts", "nivis_assets.static", "nivis_assets.results", "nivis_assets.hardware"]
+
+[tool.setuptools.package-dir]
+"nivis_assets.static" = "static"
+"nivis_assets.results" = "results"
+"nivis_assets.hardware" = "hardware"
+
+[tool.setuptools.package-data]
+"nivis_assets.static" = ["*.html", "*.json", "*.svg", "*.js", "js/*.js", "css/*.css", "audio/*.wav"]
+"nivis_assets.results" = ["synthetic_stress_test.json", "real_indian_benchmark.json", "benchmark_charts.png", "real_proof_frames/proof_*.png"]
+"nivis_assets.hardware" = ["nir_pod_schematic.svg"]
