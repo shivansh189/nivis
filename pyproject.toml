@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "nivis"
-version = "1.4.0"
+version = "2.0.0"
 description = "NIVIS (Night Infrared Visibility & IRC Speed): Offline Mobile Visibility-Bounded Safe Speed & CoERS Sanjaya Rural Night-Audit Platform"
 readme = "README.md"
 requires-python = ">=3.10"
