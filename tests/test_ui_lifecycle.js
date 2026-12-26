@@ -14,7 +14,7 @@ const appUiSrcRaw = readRepoFile("static/js/app_ui.js");
 const swSrc = readRepoFile("static/sw.js");
 const cssSrc = readRepoFile("static/css/styles.css");
 
-const EXPECTED_SW_CACHE = "nivis-v22-corridor-empty-persist";
+const EXPECTED_SW_CACHE = "nivis-v23-perf-keepalive";
 
 // 0. Unsafe DOM sink scan
 for (const [name, src] of [

@@ -67,8 +67,8 @@ MAX_IDEMPOTENCY_KEY_LEN = 128
 MAX_LIVE_EVENTS = 500
 MAX_REVOKED_KEYS = 1000
 REQUEST_TIMEOUT_S = 5.0
-MAX_CONCURRENT_WORKERS = 16
-MAX_PENDING_CONNECTIONS = 32
+MAX_CONCURRENT_WORKERS = 128
+MAX_PENDING_CONNECTIONS = 128
 LOG_RATE_LIMIT_MAX_REQUESTS = 10
 LOG_RATE_LIMIT_WINDOW_S = 60.0
 MAX_RATE_LIMIT_CLIENTS = 1024
@@ -118,6 +118,8 @@ ALLOWED_ONCOMING_LAMP_TYPES = {"white_led", "halogen", "none"}
 # Synchronized with STATE_LOCK; network I/O is never performed while holding STATE_LOCK.
 STATE_LOCK = threading.Lock()
 BENCHMARK_LOCK = threading.Lock()
+_STATIC_CACHE_LOCK = threading.Lock()
+_STATIC_FILE_CACHE: dict[str, tuple[float, int, bytes, str, bytes | None, bytes | None]] = {}
 LIVE_LOGGED_EVENTS: list[dict] = []
 LOG_IDEMPOTENCY_INDEX: OrderedDict[str, dict] = OrderedDict()
 EVENT_ID_TO_IDEM_KEYS: dict[str, set[str]] = {}
@@ -559,6 +561,7 @@ class BoundedThreadingHTTPServer(HTTPServer):
     """
 
     allow_reuse_address = True
+    request_queue_size = 256
 
     def __init__(
         self,
@@ -626,6 +629,7 @@ class BoundedThreadingHTTPServer(HTTPServer):
 
 
 class NivisHandler(SimpleHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
     timeout = REQUEST_TIMEOUT_S
 
     def __init__(self, *args, **kwargs):
@@ -635,6 +639,7 @@ class NivisHandler(SimpleHTTPRequestHandler):
         self._request_id = ""
         self._last_status = 0
         self._last_latency_ms = 0.0
+        self._requests_handled = 0
         super().__init__(*args, directory=os.path.join(ROOT_DIR, "static"), **kwargs)
 
     def setup(self):
@@ -697,10 +702,13 @@ class NivisHandler(SimpleHTTPRequestHandler):
         if isinstance(self.rfile, _DeadlineReader):
             self.rfile.set_deadline(self._req_deadline)
         try:
-            return super().handle_one_request()
+            res = super().handle_one_request()
+            if self._response_started:
+                self._requests_handled += 1
+            return res
         except TimeoutError:
             self.close_connection = True
-            if not self._response_started:
+            if not self._response_started and self._requests_handled == 0:
                 try:
                     self._send_json({"error": "Request read timed out"}, status=408)
                 except OSError:
@@ -784,6 +792,19 @@ class NivisHandler(SimpleHTTPRequestHandler):
                     self._drain_with_deadline(cl)
                 except (TimeoutError, OSError):
                     pass
+        elif self.headers.get("Transfer-Encoding") is not None:
+            # Best-effort short non-blocking drain for small chunked bodies so Windows loopback reads 501 cleanly
+            try:
+                old_timeout = self.connection.gettimeout()
+                self.connection.settimeout(0.05)
+                try:
+                    self.rfile.read1(4096)
+                except (TimeoutError, OSError):
+                    pass
+                finally:
+                    self.connection.settimeout(old_timeout)
+            except OSError:
+                pass
 
     def _maybe_compress(self, raw: bytes, content_type: str) -> tuple[bytes, str | None]:
         if not get_feature_flags()["brotli_or_gzip"]:
@@ -903,14 +924,47 @@ class NivisHandler(SimpleHTTPRequestHandler):
         download_name: str | None = None,
         cache_control: str = "public, max-age=300",
     ):
+        try:
+            st = os.stat(abs_path)
+        except OSError:
+            self.send_error(404, "File not found")
+            return
         if not os.path.isfile(abs_path):
             self.send_error(404, "File not found")
             return
         ctype, _ = mimetypes.guess_type(abs_path)
-        ctype = ctype or "application/octet-stream"
-        with open(abs_path, "rb") as f:
-            raw = f.read()
-        etag = self._compute_etag(raw)
+        if abs_path.endswith(".js"):
+            ctype = "application/javascript; charset=utf-8"
+        elif abs_path.endswith(".css"):
+            ctype = "text/css; charset=utf-8"
+        elif abs_path.endswith(".html"):
+            ctype = "text/html; charset=utf-8"
+        elif abs_path.endswith(".json"):
+            ctype = "application/json; charset=utf-8"
+        elif abs_path.endswith(".svg"):
+            ctype = "image/svg+xml"
+        else:
+            ctype = ctype or "application/octet-stream"
+
+        mtime, fsize = st.st_mtime, st.st_size
+        with _STATIC_CACHE_LOCK:
+            cached = _STATIC_FILE_CACHE.get(abs_path)
+        if cached is not None and cached[0] == mtime and cached[1] == fsize:
+            raw, etag, gz_bytes, br_bytes = cached[2], cached[3], cached[4], cached[5]
+        else:
+            with open(abs_path, "rb") as f:
+                raw = f.read()
+            etag = self._compute_etag(raw)
+            ctype_base = ctype.split(";", 1)[0].strip().lower()
+            compressible = len(raw) >= MIN_COMPRESS_BYTES and any(ctype_base.startswith(p) for p in _COMPRESSIBLE_PREFIXES)
+            gz_bytes = gzip.compress(raw, compresslevel=6) if compressible else None
+            br_bytes = _BROTLI.compress(raw, quality=4) if (compressible and _BROTLI is not None) else None
+            if len(raw) <= 2 * 1024 * 1024:
+                with _STATIC_CACHE_LOCK:
+                    if len(_STATIC_FILE_CACHE) > 64:
+                        _STATIC_FILE_CACHE.clear()
+                    _STATIC_FILE_CACHE[abs_path] = (mtime, fsize, raw, etag, gz_bytes, br_bytes)
+
         if not download_name and self._matches_if_none_match(etag):
             self.send_response(304)
             self.send_header("ETag", etag)
@@ -920,7 +974,17 @@ class NivisHandler(SimpleHTTPRequestHandler):
             self.end_headers()
             self.wfile.flush()
             return
-        body, encoding = self._maybe_compress(raw, ctype)
+
+        body, encoding = raw, None
+        if get_feature_flags()["brotli_or_gzip"] and (gz_bytes is not None or br_bytes is not None):
+            accept = (self.headers.get("Accept-Encoding") or "").lower()
+            if accept:
+                encs = {part.split(";", 1)[0].strip() for part in accept.split(",")}
+                if br_bytes is not None and "br" in encs:
+                    body, encoding = br_bytes, "br"
+                elif gz_bytes is not None and "gzip" in encs:
+                    body, encoding = gz_bytes, "gzip"
+
         self.send_response(200)
         self.send_header("Content-Type", ctype)
         if encoding:
@@ -1114,6 +1178,18 @@ class NivisHandler(SimpleHTTPRequestHandler):
                 return self._send_file(os.path.join(ROOT_DIR, "results", "real_proof_frames", fname))
             self.send_error(404, "File not found")
             return
+
+        # Serve static PWA files via cached, compressed _send_file with strict path containment
+        rel = "index.html" if path in ("", "/") else path.lstrip("/")
+        static_root = os.path.realpath(os.path.join(ROOT_DIR, "static"))
+        candidate = os.path.realpath(os.path.join(static_root, rel))
+        try:
+            inside = os.path.commonpath([static_root, candidate]) == static_root
+        except ValueError:
+            inside = False
+        if inside and os.path.isfile(candidate):
+            cc = self._static_cache_control() or "public, max-age=300"
+            return self._send_file(candidate, cache_control=cc)
 
         return super().do_GET()
 

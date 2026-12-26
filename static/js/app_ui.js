@@ -2704,6 +2704,47 @@ if (corridorSearchInput) {
   );
 }
 
+let leafletLoadPromise = null;
+
+function ensureLeafletLoaded() {
+  if (typeof window !== "undefined" && window.L) return Promise.resolve(true);
+  if (typeof navigator !== "undefined" && !navigator.onLine) return Promise.resolve(false);
+  if (typeof document === "undefined" || !document.head || typeof document.createElement !== "function") {
+    return Promise.resolve(false);
+  }
+  if (leafletLoadPromise) return leafletLoadPromise;
+  leafletLoadPromise = new Promise((resolve) => {
+    let settled = false;
+    const done = (ok) => {
+      if (settled) return;
+      settled = true;
+      if (!ok) leafletLoadPromise = null;
+      resolve(ok);
+    };
+    const timer = setTimeout(() => done(Boolean(window.L)), 3500);
+    if (!document.getElementById("nivisLeafletCss")) {
+      const link = document.createElement("link");
+      link.id = "nivisLeafletCss";
+      link.rel = "stylesheet";
+      link.href = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.css";
+      document.head.appendChild(link);
+    }
+    const script = document.createElement("script");
+    script.src = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js";
+    script.async = true;
+    script.onload = () => {
+      clearTimeout(timer);
+      done(Boolean(window.L));
+    };
+    script.onerror = () => {
+      clearTimeout(timer);
+      done(false);
+    };
+    document.head.appendChild(script);
+  });
+  return leafletLoadPromise;
+}
+
 async function initOrRefreshMap() {
   const reqId = ++mapRefreshSeq;
   const tbody = document.querySelector("#corridorTable tbody");
@@ -2718,7 +2759,12 @@ async function initOrRefreshMap() {
   if (cachedCorridors.length === 0) {
     renderTableSkeleton(tbody, 6, 4);
   }
-  const result = await dedupedGetJson("/api/corridors", { timeoutMs: 8000, maxRetries: 2 });
+  const [result] = await Promise.all([
+    dedupedGetJson("/api/corridors", { timeoutMs: 8000, maxRetries: 2 }),
+    !forceOfflineMap && typeof navigator !== "undefined" && navigator.onLine
+      ? ensureLeafletLoaded()
+      : Promise.resolve(false),
+  ]);
   if (reqId !== mapRefreshSeq) return;
   if (!result.ok || !Array.isArray(result.data?.corridors)) {
     const msg = result.status
