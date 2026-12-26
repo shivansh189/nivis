@@ -217,7 +217,7 @@ class TestBackendHardeningHTTP(unittest.TestCase):
         self.assertIn("script-src 'self' https://unpkg.com", csp)
         self.assertNotIn("script-src 'self' 'unsafe-inline'", csp)
         self.assertIn("style-src 'self' 'unsafe-inline' https://unpkg.com", csp)
-        self.assertIn("img-src 'self' data: blob: https://*.basemaps.cartocdn.com", csp)
+        self.assertIn("img-src 'self' data: blob: https://server.arcgisonline.com https://services.arcgisonline.com", csp)
         self.assertIn("media-src 'self' blob:", csp)
         self.assertIn("worker-src 'self'", csp)
         self.assertIn("object-src 'none'", csp)

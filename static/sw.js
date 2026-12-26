@@ -1,5 +1,5 @@
 const CACHE_PREFIX = "nivis-";
-const CACHE_NAME = "nivis-v25-revokes-geofence";
+const CACHE_NAME = "nivis-v26-esri-basemap";
 const ASSETS = [
   "/",
   "/index.html",

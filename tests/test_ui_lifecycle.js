@@ -14,7 +14,7 @@ const appUiSrcRaw = readRepoFile("static/js/app_ui.js");
 const swSrc = readRepoFile("static/sw.js");
 const cssSrc = readRepoFile("static/css/styles.css");
 
-const EXPECTED_SW_CACHE = "nivis-v25-revokes-geofence";
+const EXPECTED_SW_CACHE = "nivis-v26-esri-basemap";
 
 // 0. Unsafe DOM sink scan
 for (const [name, src] of [

@@ -2877,20 +2877,30 @@ function ensureLeafletLoaded() {
       if (!ok) leafletLoadPromise = null;
       resolve(ok);
     };
-    const timer = setTimeout(() => done(Boolean(window.L)), 3500);
-    if (!document.getElementById("nivisLeafletCss")) {
+    const timer = setTimeout(() => done(Boolean(window.L)), 4500);
+    let cssReady = Boolean(document.getElementById("nivisLeafletCss"));
+    let jsReady = false;
+    const maybeDone = () => {
+      if (cssReady && jsReady) {
+        clearTimeout(timer);
+        done(Boolean(window.L));
+      }
+    };
+    if (!cssReady) {
       const link = document.createElement("link");
       link.id = "nivisLeafletCss";
       link.rel = "stylesheet";
       link.href = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.css";
+      link.onload = () => { cssReady = true; maybeDone(); };
+      link.onerror = () => { cssReady = true; maybeDone(); };
       document.head.appendChild(link);
     }
     const script = document.createElement("script");
     script.src = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js";
     script.async = true;
     script.onload = () => {
-      clearTimeout(timer);
-      done(Boolean(window.L));
+      jsReady = true;
+      maybeDone();
     };
     script.onerror = () => {
       clearTimeout(timer);
@@ -3022,10 +3032,20 @@ async function initOrRefreshMap() {
     sanjayaTileErrs = 0;
     if (!sanjayaMap && window.L) {
       sanjayaMap = L.map("sanjayaMap").setView([20.08, 85.55], 8);
-      const tiles = L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png", {
-        attribution: "&copy; OpenStreetMap &copy; CARTO | NIVIS Sanjaya Layer",
-        maxZoom: 18,
-      }).addTo(sanjayaMap);
+      const tiles = L.tileLayer(
+        "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}",
+        {
+          attribution: "Tiles &copy; Esri | NIVIS Sanjaya Layer",
+          maxZoom: 16,
+        },
+      ).addTo(sanjayaMap);
+      L.tileLayer(
+        "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}",
+        {
+          maxZoom: 16,
+          opacity: 0.85,
+        },
+      ).addTo(sanjayaMap);
       tiles.on("tileload", () => {
         sanjayaTileErrs = 0;
       });
@@ -3038,24 +3058,31 @@ async function initOrRefreshMap() {
       });
     }
     if (provNote) {
-      provNote.textContent = "External basemap tiles may require a CARTO API key · SVG fallback available";
+      provNote.textContent = "Esri Dark Gray basemap (no API key required) · Offline SVG fallback available";
     }
     if (sanjayaMap) {
-      setTimeout(() => {
-        if (!effectiveOfflineMap && sanjayaMap) sanjayaMap.invalidateSize();
-      }, 150);
       sanjayaMarkers.forEach((m) => sanjayaMap.removeLayer(m));
       sanjayaMarkers = [];
+      const markerBounds = [];
       corridors.forEach((c) => {
         if (!Number.isFinite(c.lat) || !Number.isFinite(c.lon)) return;
         const col = c.severity === "CRITICAL" ? "#ef4444" : c.severity === "HIGH" ? "#f59e0b" : "#38bdf8";
         const marker = L.circleMarker([c.lat, c.lon], {
-          radius: 10, fillColor: col, color: "#fff", weight: 1.5, fillOpacity: 0.85,
+          radius: 9, fillColor: col, color: "#fff", weight: 2, fillOpacity: 0.92,
         })
           .addTo(sanjayaMap)
           .bindPopup(buildPopupNode(c));
         sanjayaMarkers.push(marker);
+        markerBounds.push([c.lat, c.lon]);
       });
+      setTimeout(() => {
+        if (!effectiveOfflineMap && sanjayaMap) {
+          sanjayaMap.invalidateSize();
+          if (markerBounds.length >= 2 && typeof sanjayaMap.fitBounds === "function") {
+            sanjayaMap.fitBounds(markerBounds, { padding: [26, 26], maxZoom: 10 });
+          }
+        }
+      }, 160);
     }
   }
 
